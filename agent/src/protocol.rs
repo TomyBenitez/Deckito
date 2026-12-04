@@ -34,6 +34,11 @@ pub enum Msg {
         /// Red: bytes por segundo recibidos / enviados (todas las interfaces).
         net_rx: u64,
         net_tx: u64,
+        /// Temperaturas en °C (solo con HWiNFO o LibreHardwareMonitor abiertos, ver temps.rs).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cpu_temp: Option<f32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        gpu_temp: Option<f32>,
     },
 }
 

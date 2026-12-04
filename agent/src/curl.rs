@@ -50,6 +50,39 @@ pub fn run(config: &str) -> Result<(u16, Vec<u8>), String> {
     Ok((code, body[..cut].to_vec()))
 }
 
+/// Como `run`, pero sin el límite de 15 s (lo pone la configuración) y devuelve también el
+/// Content-Type: (código, tipo, cuerpo). Bloquea.
+pub fn fetch(config: &str) -> Result<(u16, String, Vec<u8>), String> {
+    let mut cmd = Command::new("curl.exe");
+    cmd.args(["-s", "-w", "\n%{content_type}\n%{http_code}", "-K", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("no se pudo correr curl.exe: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(config.as_bytes());
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let mut body = out.stdout;
+    let cut = body.iter().rposition(|&b| b == b'\n').ok_or("sin respuesta")?;
+    let code = std::str::from_utf8(&body[cut + 1..]).ok().and_then(|s| s.trim().parse::<u16>().ok()).unwrap_or(0);
+    body.truncate(cut);
+    let cut = body.iter().rposition(|&b| b == b'\n').ok_or("sin respuesta")?;
+    let ctype = String::from_utf8_lossy(&body[cut + 1..]).trim().to_string();
+    body.truncate(cut);
+    // Cualquier error de curl (también pasarse del tamaño o del tiempo) = nada: un cuerpo cortado
+    // por la mitad no sirve.
+    if code == 0 || !out.status.success() {
+        return Err(format!("sin conexión (curl {})", out.status.code().unwrap_or(-1)));
+    }
+    Ok((code, ctype, body))
+}
+
 /// "2026-12-04T01:30:00.255006+00:00" (o con "Z") → segundos Unix.
 pub fn iso_to_unix(s: &str) -> Option<i64> {
     let b = s.as_bytes();

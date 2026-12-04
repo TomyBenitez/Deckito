@@ -54,7 +54,9 @@ object AppUpdater {
     private val _dismissed = MutableStateFlow<String?>(null)
     val dismissed: StateFlow<String?> = _dismissed
 
-    private val http by lazy { OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build() }
+    private val http by lazy {
+        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).addInterceptor(PcNet).build()
+    }
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var busy = false
 

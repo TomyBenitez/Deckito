@@ -1,0 +1,86 @@
+package com.tomas.phonebox.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tomas.phonebox.DeviceBattery
+
+private fun icon(kind: String) = when (kind) {
+    "pc" -> "💻"
+    "gamepad" -> "🎮"
+    "mouse" -> "🖱️"
+    "keyboard" -> "⌨️"
+    "watch" -> "⌚"
+    "speaker" -> "🔊"
+    else -> "🎧"
+}
+
+/**
+ * Widget "batteries": batería de los inalámbricos de la PC (lo Bluetooth que Windows informa y la
+ * propia batería si es una notebook). Lo calcula el agente (battery.rs) mientras se ve.
+ */
+@Composable
+internal fun BatteryList(list: List<DeviceBattery>?) {
+    if (list == null) {
+        return AutoText("Buscando dispositivos…", Modifier.fillMaxSize(0.8f), TextDim, FontWeight.Normal, mono = false)
+    }
+    if (list.isEmpty()) {
+        return EmptyHint(
+            "Sin dispositivos",
+            "Acá aparecen los auriculares, joysticks, teclados y mouse de la PC que informan su batería (Bluetooth y receptores 2.4 GHz compatibles).",
+        )
+    }
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(list, key = { it.name }) { d ->
+            val level = d.level
+            val color = when {
+                level == null -> TextDim
+                d.charging -> Good
+                level <= 15 -> Bad
+                level <= 30 -> Warn
+                else -> Accent
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(icon(d.kind), fontSize = 22.sp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(d.name, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(
+                            if (level == null) "dormido · movelo" else (if (d.charging) "⚡ " else "") + "$level%",
+                            color = color, fontSize = if (level == null) 13.sp else 15.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Track)) {
+                        if (level != null) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(level.coerceIn(0, 100) / 100f).clip(RoundedCornerShape(50)).background(color))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

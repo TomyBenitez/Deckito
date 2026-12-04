@@ -53,6 +53,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -132,6 +135,15 @@ internal fun NewsPanel(feeds: List<NewsFeed>?) {
         return
     }
 
+    // Mantener apretado abre en el celular: con el tiempo normal (~400 ms, menos en algunos Xiaomi)
+    // un toque un poco largo sobre la foto grande abría la noticia en el celular en vez de la PC.
+    val baseConfig = LocalViewConfiguration.current
+    val slowLongPress = remember(baseConfig) {
+        object : ViewConfiguration by baseConfig {
+            override val longPressTimeoutMillis: Long get() = 800L
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides slowLongPress) {
     Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             when {
@@ -165,6 +177,7 @@ internal fun NewsPanel(feeds: List<NewsFeed>?) {
                 modifier = Modifier.background(T.wallpaper.base.copy(alpha = 0.85f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 5.dp),
             )
         }
+    }
     }
 }
 

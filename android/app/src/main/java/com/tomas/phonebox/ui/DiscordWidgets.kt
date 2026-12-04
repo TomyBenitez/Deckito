@@ -412,12 +412,13 @@ private fun ScreenTab(d: DiscordData) {
             ScreenGlyph(Color.White, Modifier.size(26.dp))
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("Elegir pantalla o ventana", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Se abre el selector de Discord en la PC", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text("Pantalla completa u otra ventana", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Se elige en el selector de Discord, en la PC: Discord no deja elegirla desde el celular",
+                    color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(8.dp))
-        Section("O COMPARTIR DIRECTO UNA APP (juegos que Discord reconoce)")
+        Section("JUEGOS: DIRECTO DESDE ACÁ (OTRAS APPS ABREN EL SELECTOR EN LA PC)")
         val apps = d.apps
         if (apps == null) {
             Text("Buscando programas abiertos…", color = TextDim, fontSize = 14.sp)
@@ -430,7 +431,12 @@ private fun ScreenTab(d: DiscordData) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(a.name, color = TextMain, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text("Compartir", color = Blurple, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        // Lo que ya se probó: Discord la compartió directo (juego) o abrió el selector.
+                        when (a.direct) {
+                            true -> Text("Compartir directo", color = Blurple, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            false -> Text("Se elige en la PC", color = TextDim, fontSize = 13.sp)
+                            null -> Text("Compartir", color = Blurple, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -485,12 +491,14 @@ private fun Avatar(url: String?, name: String, size: Dp, ring: Color? = null, sq
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.ErrorBanner(err: Pair<String, Long>?) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    // Los avisos largos (p. ej. "elegí en la PC") quedan más tiempo.
+    val shown = 4000L + (err?.first?.length ?: 0) * 30L
     LaunchedEffect(err) {
         now = SystemClock.elapsedRealtime()
-        delay(4000)
+        delay(shown)
         now = SystemClock.elapsedRealtime()
     }
-    if (err == null || now - err.second > 3900) return
+    if (err == null || now - err.second > shown - 100) return
     Text(
         err.first, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).clip(RoundedCornerShape(12.dp)).background(Bad.copy(alpha = 0.92f)).padding(horizontal = 14.dp, vertical = 8.dp),

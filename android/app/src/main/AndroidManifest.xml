@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Saber si el celular tiene internet propio; si no, se usa el de la PC (PcNet). Se da solo. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Widget de clima: ubicación aproximada (se pide recién al tocar el widget). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

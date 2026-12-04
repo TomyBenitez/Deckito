@@ -215,28 +215,57 @@ private fun BatteryIcon(b: Battery, modifier: Modifier) {
 internal fun HomeWeather() {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(WeatherRepo.hasPermission(ctx)) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        granted = ok
+        val activity = ctx as? android.app.Activity
+        if (ok) {
+            WeatherRepo.refreshIfStale(ctx, force = true)
+        } else if (activity != null &&
+            !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        ) {
+            // Rechazado para siempre (o el sistema ya no muestra el cartel): a la configuración de la app.
+            runCatching {
+                ctx.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.fromParts("package", ctx.packageName, null)),
+                )
+            }
+        }
+    }
     val info by WeatherRepo.state.collectAsState()
     val error by WeatherRepo.error.collectAsState()
-    LaunchedEffect(granted) {
-        while (granted) {
-            WeatherRepo.refreshIfStale(ctx)
-            delay(60_000)
+    // El permiso se puede dar después desde la configuración: se vuelve a mirar seguido.
+    LaunchedEffect(Unit) {
+        var tick = 0
+        while (true) {
+            val now = WeatherRepo.hasPermission(ctx)
+            if (now && !granted) WeatherRepo.refreshIfStale(ctx, force = true)
+            granted = now
+            if (tick % 30 == 0) WeatherRepo.refreshIfStale(ctx)
+            tick++
+            delay(2_000)
         }
     }
     val w = info
-    when {
-        !granted -> Box(
-            Modifier
-                .fillMaxSize()
-                .clickable { ask.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION) },
-        ) {
-            AutoText("Tocá para ver el clima (usa tu ubicación aproximada)", Modifier.fillMaxSize(0.8f), TextDim,
-                FontWeight.Normal, mono = false, align = Alignment.CenterStart)
+    // Tocar: sin permiso lo pide (para la ubicación exacta en vez de la de la IP); con la ubicación
+    // apagada abre esa configuración.
+    val onTap = {
+        when {
+            !granted -> ask.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            !WeatherRepo.locationEnabled(ctx) -> runCatching {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            }.let { }
+            else -> WeatherRepo.refreshIfStale(ctx, force = true)
         }
-        w == null -> AutoText(error ?: "Buscando el clima…", Modifier.fillMaxSize(0.8f), TextDim, FontWeight.Normal,
-            mono = false, align = Alignment.CenterStart)
-        else -> WeatherRow(w)
+    }
+    Box(Modifier.fillMaxSize().clickable(onClick = onTap)) {
+        when {
+            w == null -> AutoText(
+                error ?: if (!granted) "Buscando el clima… (tocá para usar tu ubicación)" else "Buscando el clima…",
+                Modifier.fillMaxSize(0.8f), TextDim, FontWeight.Normal, mono = false, align = Alignment.CenterStart,
+            )
+            else -> WeatherRow(w)
+        }
     }
 }
 
@@ -735,10 +764,13 @@ private val NetColor get() = T.chart[3]
 @Composable
 internal fun HomeStats(pc: PcStats, history: List<PcStats>, gb: (Long) -> String, rate: (Long) -> String) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        StatColumn("CPU", CpuColor, "${pc.cpu.roundToInt()}%", null, history.map { it.cpu }, 100f, Modifier.weight(1f))
+        StatColumn("CPU", CpuColor, "${pc.cpu.roundToInt()}%", pc.cpuTemp?.let { "${it.roundToInt()} °C" }, history.map { it.cpu }, 100f, Modifier.weight(1f))
         StatColumn(
             "GPU", GpuColor, pc.gpu?.let { "${it.roundToInt()}%" } ?: "–",
-            if (pc.vramUsed != null && pc.vramTotal != null) "VRAM ${gb(pc.vramUsed)} / ${gb(pc.vramTotal)} GB" else null,
+            listOfNotNull(
+                pc.gpuTemp?.let { "${it.roundToInt()} °C" },
+                if (pc.vramUsed != null && pc.vramTotal != null) "VRAM ${gb(pc.vramUsed)} / ${gb(pc.vramTotal)} GB" else null,
+            ).joinToString(" · ").ifEmpty { null },
             history.map { it.gpu ?: 0f }, 100f, Modifier.weight(1f),
         )
         val ramPct = if (pc.ramTotal > 0) pc.ramUsed * 100f / pc.ramTotal else 0f

@@ -151,6 +151,9 @@ class AgentClient(private var pairing: Pairing?) {
         socket = ep.client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 onUsb = ep.token == null
+                // Por la misma vía se usa el internet de la PC si el celular no tiene (PcNet).
+                val base = ep.url.removeSuffix("/ws").replaceFirst("ws://", "http://").replaceFirst("wss://", "https://")
+                PcNet.route = PcNet.Route(base, ep.client, ep.token)
                 _state.update { it.copy(connected = true, via = ep.label, authError = false) }
             }
 
@@ -192,6 +195,7 @@ class AgentClient(private var pairing: Pairing?) {
         // Ignorar avisos de sockets viejos.
         if (webSocket !== socket) return
         socket = null
+        PcNet.route = null
         _state.update { it.copy(connected = false, via = null) }
         if (wasOpen) {
             // Se cortó una conexión que andaba: volver a probar desde USB.
@@ -242,6 +246,7 @@ class AgentClient(private var pairing: Pairing?) {
                 }
                 "claude" -> _state.update { it.copy(claude = parseClaude(o)) }
                 "news_feeds" -> _state.update { it.copy(newsFeeds = parseNewsFeeds(o)) }
+                "batteries" -> _state.update { it.copy(batteries = parseBatteries(o)) }
                 // Discord: avatares e íconos de servidores los baja el celular (como las imágenes de los accesos).
                 "discord" -> {
                     val d = parseDiscord(o)
@@ -306,7 +311,9 @@ class AgentClient(private var pairing: Pairing?) {
     // ---------- imágenes de internet (favicon de las páginas, imagen de los juegos de Steam) ----------
 
     /** Cliente común (certificados normales): no es el de la PC, que fija la huella. */
-    private val web by lazy { OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build() }
+    private val web by lazy {
+        OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).addInterceptor(PcNet).build()
+    }
     private val fetching = java.util.Collections.synchronizedSet(HashSet<String>())
 
     private fun fetchWebImage(url: String) {

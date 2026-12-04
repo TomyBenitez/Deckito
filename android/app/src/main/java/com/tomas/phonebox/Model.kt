@@ -35,7 +35,23 @@ data class PcStats(
     val vramTotal: Long?,
     val netRx: Long,
     val netTx: Long,
+    /** °C; null si la PC no tiene HWiNFO o LibreHardwareMonitor abiertos. */
+    val cpuTemp: Float? = null,
+    val gpuTemp: Float? = null,
 )
+
+/** {"t":"batteries"}: dispositivos inalámbricos de la PC. kind: pc|headphones|gamepad|mouse|keyboard|watch|speaker. */
+/** level null = dormido sin valor conocido todavía (se despierta al usarlo). */
+data class DeviceBattery(val name: String, val level: Int?, val kind: String, val charging: Boolean)
+
+fun parseBatteries(o: JSONObject): List<DeviceBattery> {
+    val a = o.optJSONArray("list") ?: return emptyList()
+    return List(a.length()) { k ->
+        a.getJSONObject(k).let {
+            DeviceBattery(it.optString("name"), if (it.isNull("level")) null else it.optInt("level"), it.optString("kind"), it.optBoolean("charging"))
+        }
+    }
+}
 
 /**
  * {"t":"race", ...}: lo va a mandar el proveedor de iRacing/RaceRoom (Fase 3).
@@ -233,7 +249,8 @@ data class DcGuild(val id: String, val name: String, val icon: String?)
 data class DcChannel(val id: String, val name: String, val voice: Boolean)
 data class DcMessage(val id: String, val author: String, val avatar: String?, val color: Long?, val text: String, val ts: Long?)
 data class DcChat(val channel: String, val name: String, val messages: List<DcMessage>)
-data class DcApp(val pid: Int, val name: String)
+/** direct: true = Discord la comparte directo (juego), false = abre el selector en la PC, null = no se sabe. */
+data class DcApp(val pid: Int, val name: String, val direct: Boolean? = null)
 
 /** Lo de Discord junto (cambia seguido: así no se mezcla con lo demás). `error`: último pedido que falló. */
 data class DiscordData(
@@ -292,7 +309,9 @@ fun parseDcChat(o: JSONObject): DcChat {
 
 fun parseDcApps(o: JSONObject): List<DcApp> {
     val a = o.optJSONArray("apps") ?: return emptyList()
-    return List(a.length()) { k -> a.getJSONObject(k).let { DcApp(it.optInt("pid"), it.optString("name")) } }
+    return List(a.length()) { k ->
+        a.getJSONObject(k).let { DcApp(it.optInt("pid"), it.optString("name"), if (it.isNull("direct")) null else it.optBoolean("direct")) }
+    }
 }
 
 data class AppState(
@@ -315,6 +334,8 @@ data class AppState(
     val claude: ClaudeUsage? = null,
     val discord: DiscordData = DiscordData(),
     val pc: PcStats? = null,
+    /** Batería de los inalámbricos de la PC (null = todavía no llegó). */
+    val batteries: List<DeviceBattery>? = null,
     /** Últimas muestras de PC (1 por segundo) para los gráficos chicos. */
     val pcHistory: List<PcStats> = emptyList(),
     val race: RaceData? = null,
@@ -345,6 +366,8 @@ fun parsePc(o: JSONObject) = PcStats(
     vramTotal = o.l("vram_total"),
     netRx = o.optLong("net_rx"),
     netTx = o.optLong("net_tx"),
+    cpuTemp = o.f("cpu_temp"),
+    gpuTemp = o.f("gpu_temp"),
 )
 
 fun parseRace(o: JSONObject) = RaceData(
