@@ -32,7 +32,24 @@ struct Info {
     msg: String,
     /// Release encontrado: url del .exe y su sha256 (si GitHub lo publica).
     exe: Option<(String, Option<String>)>,
+    /// El .apk del mismo Release (para instalarlo por cable desde el panel, ver adb.rs).
+    apk: Option<(String, Option<String>)>,
     page: Option<String>,
+}
+
+/// Última versión publicada que se conoce (sin salir a internet).
+pub fn cached_latest() -> Option<String> {
+    get().latest
+}
+
+/// El APK del último Release: (versión, url, sha256). Si todavía no se buscó, busca (bloquea).
+pub fn latest_apk() -> Option<(String, String, Option<String>)> {
+    if get().apk.is_none() {
+        check();
+    }
+    let i = get();
+    let (url, sha) = i.apk?;
+    Some((i.latest?, url, sha))
 }
 
 static INFO: Mutex<Option<Info>> = Mutex::new(None);
@@ -108,19 +125,24 @@ pub fn check() -> bool {
     };
     let tag = v["tag_name"].as_str().unwrap_or("").to_string();
     let prefix = format!("https://github.com/{REPO}/releases/download/");
-    let exe = v["assets"].as_array().into_iter().flatten().find(|a| a["name"] == EXE_ASSET).and_then(|a| {
-        let url = a["browser_download_url"].as_str()?.to_string();
-        if !url.starts_with(&prefix) {
-            return None;
-        }
-        let sha = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase);
-        Some((url, sha))
-    });
+    let asset = |pick: &dyn Fn(&str) -> bool| {
+        v["assets"].as_array().into_iter().flatten().find(|a| a["name"].as_str().is_some_and(pick)).and_then(|a| {
+            let url = a["browser_download_url"].as_str()?.to_string();
+            if !url.starts_with(&prefix) {
+                return None;
+            }
+            let sha = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase);
+            Some((url, sha))
+        })
+    };
+    let exe = asset(&|n| n == EXE_ASSET);
+    let apk = asset(&|n| n.ends_with(".apk"));
     let is_newer = newer(&tag, CURRENT) && exe.is_some();
     set(|i| {
         i.latest = parse_version(&tag).map(|(a, b, c)| format!("{a}.{b}.{c}"));
         i.page = v["html_url"].as_str().map(str::to_string);
         i.exe = exe;
+        i.apk = apk;
         i.status = if is_newer { "available" } else { "up_to_date" };
     });
     is_newer

@@ -32,6 +32,7 @@ mod protocol;
 mod race;
 mod shortcuts;
 mod startup;
+mod adb;
 mod news;
 mod theme;
 mod update;
@@ -299,6 +300,7 @@ async fn main() {
         .route("/api/apps", get(get_apps))
         .route("/api/news", get(get_news).put(put_news))
         .route("/api/update", get(get_update).post(post_update))
+        .route("/api/usb", get(get_usb).post(post_usb))
         .route("/api/claude", post(post_claude))
         .route("/api/discord", get(get_discord).put(put_discord))
         .route("/favicon.ico", get(favicon))
@@ -1057,6 +1059,35 @@ async fn post_update(headers: HeaderMap, State(state): State<AppState>, body: By
         _ => return (StatusCode::BAD_REQUEST, "acción inválida").into_response(),
     }
     json_response(update::status_json().to_string())
+}
+
+// ---------- celular por cable (adb) ----------
+
+/// Celulares conectados con depuración USB (se consulta mientras el panel está abierto).
+async fn get_usb(headers: HeaderMap, State(state): State<AppState>) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let port = state.port;
+    let v = tokio::task::spawn_blocking(move || adb::status(port)).await.unwrap_or_default();
+    json_response(v.to_string())
+}
+
+/// `{"action":"setup"}` baja adb; `{"action":"install|reinstall|open","serial":"…"}`.
+async fn post_usb(headers: HeaderMap, State(state): State<AppState>, body: Bytes) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+    let action = v["action"].as_str().unwrap_or("").to_string();
+    let serial = v["serial"].as_str().unwrap_or("").to_string();
+    let r = tokio::task::spawn_blocking(move || if action == "setup" { adb::setup() } else { adb::action(&action, &serial) })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+    match r {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    }
 }
 
 // ---------- noticias ----------
