@@ -7,191 +7,424 @@
 <link rel="icon" href="/favicon.ico">
 <style>
   :root {
-    --bg: #0e0f12; --card: #181a20; --line: #2a2d35; --text: #f2f3f5; --dim: #8a8f9c;
+    --bg: #0e0f12; --card: #16181e; --card2: #1c1f26; --line: #2a2d35; --text: #f2f3f5; --dim: #8a8f9c;
     --accent: #4f8cff; --good: #3ddc84; --bad: #ff4d4d;
+    /* Tema de la app (lo pone renderThemes): lo usan el celular del editor y las vistas previas. */
+    --pbg: #0e0f12; --pcard: #181a20; --pborder: rgba(127,127,127,.15); --ptext: #f2f3f5; --pacc: #4f8cff;
+    --pradius: 8px; --pblur: none; --pglow: none;
+    --pdim: color-mix(in srgb, var(--ptext) 55%, transparent);
+    --ptrack: color-mix(in srgb, var(--ptext) 13%, transparent);
+    --pgood: #3ddc84; --pwarn: #ffb020; --pbad: #ff4d4d;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
-  header { display: flex; gap: 24px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  header h1 { font-size: 18px; margin: 0; }
-  .pill { padding: 2px 10px; border-radius: 99px; background: var(--line); color: var(--dim); }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  code { background: var(--card2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+  /* ---------- encabezado y menú ---------- */
+  header { display: flex; gap: 20px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; position: sticky; top: 0; background: var(--bg); z-index: 10; }
+  header h1 { font-size: 18px; margin: 0; display: flex; gap: 8px; align-items: center; }
+  header h1 img { width: 22px; height: 22px; }
+  .pill { padding: 2px 10px; border-radius: 99px; background: var(--line); color: var(--dim); font-size: 12px; }
   .pill.on { background: #173d27; color: var(--good); }
-  .stats { display: flex; gap: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .pill.warn { background: #3d3317; color: #ffcc4d; }
+  .stats { display: flex; gap: 16px; color: var(--dim); font-variant-numeric: tabular-nums; margin-left: auto; }
   .stats b { color: var(--text); }
-  main { display: grid; grid-template-columns: 1fr 300px; gap: 20px; padding: 20px; }
-  .pages { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-  .pg { display: flex; gap: 4px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
-  .pg.off { opacity: .55; }
-  .pg input[type=text] { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; padding: 2px 4px; border-radius: 4px; }
-  .pg input[type=text]:focus { outline: 1px solid var(--accent); }
-  .pg .ic { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; padding: 2px 4px; border-radius: 4px; }
-  .pg .ic:hover { color: var(--text); background: var(--line); }
-  .pg .ic:disabled { opacity: .25; cursor: default; background: none; }
-  .pg .tag { font-size: 10px; color: var(--dim); white-space: nowrap; }
-  .pg .sw { font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; border-radius: 999px; padding: 2px 8px;
-    background: transparent; color: var(--dim); border: 1px solid var(--line); }
-  .pg .sw.on { background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--text); border-color: var(--accent); }
-  .pg.off input[type=text] { text-decoration: line-through; }
-  .tabs button.hid { opacity: .5; }
-  .sc { display: flex; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; margin-bottom: 6px; }
-  .sc .dot { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #fff; }
-  .sc .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sc .kd { font-size: 11px; color: var(--dim); }
-  .scAdd { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
-  .scAdd input, .scAdd select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; width: 100%; }
-  .scAdd .two { display: flex; gap: 6px; }
-  .scAdd input[type=color] { width: 44px; padding: 2px; flex: none; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 12px; align-items: center; }
-  .tabs button, .btn { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; font: inherit; }
+  .app { display: grid; grid-template-columns: 210px 1fr; min-height: calc(100vh - 50px); }
+  nav { border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 50px; align-self: start; }
+  nav button { display: flex; gap: 10px; align-items: center; background: none; border: 0; color: var(--dim); font: inherit; padding: 9px 12px; border-radius: 8px; cursor: pointer; text-align: left; }
+  nav button:hover { background: var(--card); color: var(--text); }
+  nav button.sel { background: var(--card2); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+  nav button .ic { width: 20px; text-align: center; }
+  nav button .badge { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: #ffcc4d; }
+  nav .sep { height: 1px; background: var(--line); margin: 8px 6px; }
+  main { padding: 20px 24px 40px; min-width: 0; }
+  .view h2 { margin: 0 0 4px; font-size: 20px; }
+  .view > .lead { color: var(--dim); margin: 0 0 18px; max-width: 760px; }
+
+  /* ---------- tarjetas y controles ---------- */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 10px; font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; display: flex; align-items: center; gap: 8px; }
+  .cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 420px); gap: 16px; align-items: start; }
+  .btn { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; font: inherit; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .field > span { font-size: 12px; color: var(--dim); }
+  .two { display: flex; gap: 8px; }
+  .two > * { flex: 1; min-width: 0; }
+  .hint { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
+  .ok { color: var(--good); } .err { color: var(--bad); }
+  .switch { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+  .switch input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .steps { margin: 0 0 12px; padding-left: 20px; color: var(--dim); }
+  .steps li { margin-bottom: 4px; }
+  .steps b { color: var(--text); }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--card2); border: 1px solid var(--accent); padding: 8px 16px; border-radius: 10px; z-index: 50; }
+
+  /* listas (accesos, noticias, pantallas, celulares) */
+  .item { display: flex; gap: 10px; align-items: center; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; }
+  .item .dot { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; background: var(--line); }
+  .item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .kd { font-size: 11px; color: var(--dim); }
+  .item.off { opacity: .55; }
+  .item input[type=text] { flex: 1; min-width: 0; background: transparent; border: 1px solid transparent; padding: 3px 6px; }
+  .item input[type=text]:hover { border-color: var(--line); }
+  .item.off input[type=text] { text-decoration: line-through; }
+  .ib { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; padding: 3px 6px; border-radius: 6px; }
+  .ib:hover { color: var(--text); background: var(--line); }
+  .ib:disabled { opacity: .25; cursor: default; background: none; }
+  .sw { font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; border-radius: 999px; padding: 2px 9px; background: transparent; color: var(--dim); border: 1px solid var(--line); }
+  .sw.on { background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--text); border-color: var(--accent); }
+
+  /* ---------- editor de pantallas ---------- */
+  .editor { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
+  .tabs button { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; font: inherit; }
+  .tabs button:hover { border-color: var(--accent); }
   .tabs button.sel { background: var(--accent); border-color: var(--accent); }
-  .btn:hover, .tabs button:hover { border-color: var(--accent); }
+  .tabs button.hid { opacity: .5; }
   .tabs .live { margin-left: auto; color: var(--dim); font-size: 12px; }
-  #phone { position: relative; width: 100%; background: var(--pbg, #000); border: 10px solid #22252c; border-radius: 22px; user-select: none; touch-action: none; overflow: hidden; }
-  #grid { position: absolute; inset: 0; }
+  .tabs .live.err { color: var(--bad); }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { background: var(--card); color: var(--dim); border: 0; padding: 6px 14px; font: inherit; cursor: pointer; }
+  .seg button.sel { background: var(--card2); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .toolbar .grow { flex: 1; }
+  .toolbar label { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 12px; }
+  .toolbar input[type=number] { width: 58px; padding: 4px 6px; }
+
+  .phone { position: relative; width: 100%; background: var(--pbg); border: 10px solid #22252c; border-radius: 22px; user-select: none; touch-action: none; overflow: hidden; }
+  .phone .grid { position: absolute; inset: 0; }
   .cell-bg { position: absolute; inset: 0; pointer-events: none; }
   .w { position: absolute; padding: 3px; }
-  .w > div { width: 100%; height: 100%; background: var(--pcard, var(--card)); border: 1px solid var(--pborder, var(--line)); color: var(--ptext, var(--text));
-    border-radius: var(--pradius, 10px); backdrop-filter: var(--pblur, none); -webkit-backdrop-filter: var(--pblur, none); box-shadow: var(--pglow, none); display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; cursor: grab; overflow: hidden; position: relative; padding: 4px; }
-  .w.drag > div { border-color: var(--accent); cursor: grabbing; box-shadow: 0 0 0 2px var(--accent); z-index: 2; }
-  .w.bad > div { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); }
-  .w .x { position: absolute; top: 4px; right: 6px; color: var(--dim); cursor: pointer; font-weight: 400; display: none; }
-  .w .rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--dim) 50%); border-bottom-right-radius: 9px; display: none; }
-  .w:hover .x, .w:hover .rz { display: block; }
-  .w .x:hover { color: var(--bad); }
-  aside h3 { margin: 0 0 8px; font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
-  .palette { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-  .palette button { text-align: left; }
-  .palette .none { color: var(--dim); }
-  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
-  .row input { width: 60px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
-  .hint { color: var(--dim); font-size: 12px; margin-top: 12px; }
-  #saved { font-size: 12px; color: var(--dim); }
-  .switch { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-  .switch input { width: 18px; height: 18px; accent-color: var(--accent); }
-  .pairbox { margin-bottom: 24px; }
-  .pairbox img { width: 100%; max-width: 240px; background: #fff; border-radius: 12px; padding: 8px; display: block; }
-  .pairbox code { font-size: 11px; }
-  #saved.err { color: var(--bad); }
-  .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-  .theme { cursor: pointer; border: 2px solid transparent; border-radius: 12px; padding: 0; background: none; color: var(--dim); font: inherit; font-size: 12px; text-align: center; }
-  .theme .pv { height: 58px; border-radius: 10px; position: relative; overflow: hidden; margin-bottom: 4px; }
-  .theme .pv i { position: absolute; display: block; }
-  .theme.sel { border-color: var(--accent); color: var(--text); }
-  .theme:hover { color: var(--text); }
-  .accents { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
-  .accents button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; font: 700 10px system-ui; color: #fff; }
-  .accents button.sel { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
+  .wcard { width: 100%; height: 100%; background: var(--pcard); border: 1px solid var(--pborder); color: var(--ptext); border-radius: var(--pradius);
+    backdrop-filter: var(--pblur); -webkit-backdrop-filter: var(--pblur); box-shadow: var(--pglow); overflow: hidden; position: relative;
+    container-type: size; /* las vistas previas se miden contra la tarjeta (cqh/cqw) */ }
+  #phone .wcard { cursor: grab; }
+  #phone .w.sel .wcard { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #phone .w.drag .wcard { outline: 2px solid var(--accent); cursor: grabbing; z-index: 2; }
+  #phone .w.bad .wcard { outline: 2px solid var(--bad); }
+  .wcard .nm { position: absolute; left: 4px; top: 4px; font: 600 10px system-ui; background: rgba(0,0,0,.65); color: #fff; padding: 1px 6px; border-radius: 6px; pointer-events: none; opacity: 0; transition: opacity .12s; white-space: nowrap; z-index: 3; }
+  #phone .w:hover .nm, #phone .w.sel .nm { opacity: 1; }
+  .w .x { position: absolute; top: 3px; right: 4px; width: 18px; height: 18px; display: none; place-items: center; background: rgba(0,0,0,.65); color: #fff; border-radius: 50%; cursor: pointer; font: 700 12px system-ui; z-index: 3; }
+  .w .rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-bottom-right-radius: 8px; display: none; z-index: 3; }
+  #phone .w:hover .x, #phone .w.sel .x { display: grid; }
+  #phone .w:hover .rz, #phone .w.sel .rz { display: block; }
+  .w .x:hover { background: var(--bad); }
+  #phone.preview .nm, #phone.preview .x, #phone.preview .rz, #phone.preview .cell-bg { display: none !important; }
+  #phone.preview .wcard { cursor: default; outline: none !important; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--pdim); text-align: center; padding: 20px; pointer-events: none; }
+
+  .side .card { padding: 14px; }
+  .selprev { background: var(--pbg); border-radius: 10px; padding: 10px; display: flex; justify-content: center; align-items: center; min-height: 120px; margin-bottom: 10px; }
+  .wbox { position: relative; }
+  .palgroup { margin-bottom: 12px; }
+  .palgroup > span { display: block; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+  .pals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pal { background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 6px; cursor: pointer; color: var(--text); font: inherit; font-size: 12px; text-align: left; display: flex; flex-direction: column; gap: 5px; }
+  .pal:hover { border-color: var(--accent); }
+  .pal .pv { height: 64px; background: var(--pbg); border-radius: 7px; display: flex; align-items: center; justify-content: center; padding: 4px; overflow: hidden; pointer-events: none; }
+  .pal.used { opacity: .5; }
+  .pal .lb { display: flex; justify-content: space-between; gap: 4px; }
+  .pal .lb small { color: var(--dim); }
+
+  .demo { background: var(--pbg); border-radius: 12px; padding: 12px; display: flex; justify-content: center; margin-bottom: 10px; }
+  .phone.mini { border-width: 6px; border-radius: 16px; }
+
+  /* ---------- vistas previas de los widgets ---------- */
+  .wc { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 3cqh; padding: 7cqh 6cqw; font-weight: 600; line-height: 1.1; color: var(--ptext); text-align: left; }
+  .wc .t { font-size: clamp(5px, 9cqh, 12px); letter-spacing: .08em; color: var(--pdim); text-transform: uppercase; white-space: nowrap; }
+  .wc .big { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; font-size: min(58cqh, 24cqw); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wc .mid { font-size: min(15cqh, 8cqw); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wc .sm { font-size: min(11cqh, 6.5cqw); color: var(--pdim); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wc .r { display: flex; align-items: center; gap: 3cqw; min-height: 0; }
+  .wc .c { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .wc .f1 { flex: 1; min-height: 0; min-width: 0; }
+  .wc .bar { height: max(3px, 5cqh); border-radius: 99px; background: var(--ptrack); overflow: hidden; flex: none; }
+  .wc .bar > i { display: block; height: 100%; border-radius: 99px; }
+  .wc svg { display: block; }
+  .wc .ring { flex: 1; min-height: 0; display: flex; justify-content: center; }
+  .wc .ring svg { height: 100%; max-width: 100%; }
+  .wc .tiles { flex: 1; display: grid; gap: 3cqmin; min-height: 0; }
+  .wc .tiles > i { border-radius: 6cqmin; display: grid; place-items: center; font-style: normal; font-size: min(9cqh, 5cqw); color: #fff; font-weight: 800; }
+  .wc .lst { display: flex; flex-direction: column; gap: 2.5cqh; flex: 1; min-height: 0; overflow: hidden; }
+  .wc .lst .r { flex: none; }
+  .wc .av { width: 14cqmin; height: 14cqmin; border-radius: 50%; flex: none; }
+  .wc .img { border-radius: 4cqmin; background: linear-gradient(135deg, #3b82f6, #a855f7 60%, #f97316); flex: none; }
+  .wc .icons { flex: 1; display: flex; align-items: center; gap: 1.5cqw; font-size: min(60cqh, 7cqw); min-height: 0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Deckito</h1>
+  <h1><img src="/favicon.ico" alt="">Deckito</h1>
   <span id="status" class="pill">Desconectado</span>
-  <span>Modo: <b id="mode">–</b></span>
+  <span class="pill" id="modePill">Escritorio</span>
   <div class="stats">
     <span>CPU <b id="cpu">–</b></span><span>GPU <b id="gpu">–</b></span>
     <span>RAM <b id="ram">–</b></span><span>Red <b id="net">–</b></span>
   </div>
 </header>
 
-<main>
-  <section>
-    <div class="tabs" id="tabs">
-      <span class="live" id="saved"></span>
-    </div>
-    <div id="phone"><svg class="cell-bg" id="cells"></svg><div id="grid"></div></div>
-    <p class="hint">Arrastrá para mover, la esquina inferior derecha para cambiar el tamaño, × para sacar.
-      Los cambios se guardan solos y el celular se actualiza en el acto.</p>
-  </section>
-  <aside>
-    <div id="pair" class="pairbox" hidden>
-      <h3>Vincular celular</h3>
-      <img id="qr" alt="QR de vinculación">
-      <p class="hint">Abrí la app Deckito y tocá <b>Escanear QR</b>. El celular tiene que estar en la misma red Wi-Fi.
-        Por cable no hace falta: con el panel abierto y el celular en <b>Celular por USB</b>, se conecta y se vincula solo.</p>
-      <p class="hint" id="hosts"></p>
-      <button class="btn" id="repair">Generar código nuevo</button>
-    </div>
-    <h3>Celular por USB</h3>
-    <div id="usb"><p class="hint" style="margin:0">…</p></div>
-    <p class="hint" style="margin:6px 0 24px">Conectá el celular con el cable para instalarle la app (o actualizarla) desde acá.
-      Necesita la <b>Depuración USB</b>: Ajustes → Acerca del teléfono → tocá 7 veces <i>Número de compilación</i> →
-      Opciones de desarrollador → Depuración USB.</p>
-    <h3>Pantallas</h3>
-    <div class="pages" id="pages"></div>
-    <button class="btn" id="addPage">+ Nueva pantalla</button>
-    <p class="hint" style="margin:6px 0 24px">En el celular se pasan deslizando, en este orden. Una pantalla nueva arranca vacía:
-      elegila arriba y agregale los widgets que quieras. <b>Desactivada</b> = no se ve en el celular, pero queda guardada
-      para volver a activarla; 🗑 la elimina. Las de juegos aparecen solas al abrir el juego (y te lleva a ellas).</p>
-    <h3>Accesos directos</h3>
-    <div id="scList"></div>
-    <div class="scAdd">
-      <select id="scKind">
-        <option value="app">App instalada</option>
-        <option value="steam">Juego de Steam</option>
-        <option value="url">Página web</option>
-        <option value="path">Programa, carpeta o dirección (calc.exe, ms-settings:…)</option>
-        <option value="builtin">Acción (silenciar, apagar pantalla, bloquear)</option>
-      </select>
-      <input id="scPick" list="scOptions" placeholder="Buscar…" autocomplete="off">
-      <datalist id="scOptions"></datalist>
-      <input id="scTarget" placeholder="https://…" hidden>
-      <div class="two"><input id="scIcon" placeholder="😀" maxlength="4" title="Emoji (opcional, si no hay ícono)" style="width:52px;flex:none;text-align:center">
-        <input id="scName" placeholder="Nombre en el botón"><input id="scColor" type="color" value="#4f8cff" title="Color"></div>
-      <button class="btn" id="scAddBtn">Agregar acceso</button>
-    </div>
-    <p class="hint" style="margin:4px 0 24px">Van en el widget «Accesos directos». Un toque en el celular lo abre en la PC.</p>
-    <h3>Noticias</h3>
-    <div id="nwList"></div>
-    <div class="scAdd">
-      <input id="nwUrl" placeholder="Link del diario, blog o RSS (lanacion.com.ar, …)" autocomplete="off">
-      <div class="two"><input id="nwName" placeholder="Nombre (opcional)"><button class="btn" id="nwAdd" style="flex:none">Agregar</button></div>
-    </div>
-    <p class="hint" style="margin:4px 0 24px">Van en el widget «Noticias». Las baja el celular (busca solo el RSS de la página);
-      tocar una noticia la abre en el navegador de la PC.</p>
-    <h3>Diseño de la app</h3>
-    <div class="themes" id="themes"></div>
-    <label class="switch"><input type="checkbox" id="light"> <span>Modo claro</span></label>
-    <div class="accents" id="accents"></div>
-    <p class="hint" style="margin:4px 0 24px">Se aplica en el celular en el acto. También se puede cambiar desde la app (toque largo → Diseño y colores).</p>
-    <h3>Agregar</h3>
-    <div class="palette" id="palette"></div>
-    <h3>Grilla</h3>
-    <div class="row">Columnas <input id="cols" type="number" min="4" max="24"></div>
-    <div class="row">Filas <input id="rows" type="number" min="2" max="12"></div>
-    <div class="row">Relación <input id="aspect" type="number" min="1" max="3" step="0.01"> <span class="hint" style="margin:0">ancho/alto</span></div>
-    <button class="btn" id="reset">Restaurar esta pantalla</button>
-    <h3 style="margin-top:24px">Discord</h3>
-    <p class="hint" id="dcStatus" style="margin-top:0">…</p>
-    <div class="scAdd">
-      <input id="dcId" placeholder="Client ID" inputmode="numeric" autocomplete="off">
-      <input id="dcSecret" type="password" placeholder="Client secret" autocomplete="off">
-      <div class="two"><button class="btn" id="dcSave">Guardar</button><button class="btn" id="dcReset" title="Olvidar el permiso de Discord y volver a pedirlo">Volver a autorizar</button></div>
-    </div>
-    <p class="hint" style="margin:4px 0 24px">Discord pide una aplicación propia: en
-      <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers</a> → New Application →
-      OAuth2: agregá el redirect <code>http://127.0.0.1</code> y copiá el Client ID y el Client Secret. El nombre de la aplicación es el que
-      muestra Discord al pedir permiso. El secreto queda solo en esta PC.</p>
-    <h3 style="margin-top:24px">Configuración</h3>
-    <label class="switch"><input type="checkbox" id="autostart"> <span>Iniciar Deckito con Windows</span></label>
-    <p class="hint">Queda en la bandeja del sistema, junto al reloj. Clic derecho en el ícono para salir.</p>
-    <h3 style="margin-top:24px">Versión</h3>
-    <p class="hint" id="upStatus" style="margin-top:0">…</p>
-    <div class="scAdd"><div class="two">
-      <button class="btn" id="upCheck">Buscar actualizaciones</button>
-      <button class="btn" id="upApply" hidden>Actualizar ahora</button>
-    </div></div>
-    <p class="hint" style="margin:4px 0 24px">Deckito se actualiza solo desde GitHub (busca cada 6 horas) y se reinicia en un par de segundos.</p>
-  </aside>
-</main>
+<div class="app">
+  <nav id="nav">
+    <button data-v="pantallas"><span class="ic">▦</span>Pantallas y widgets</button>
+    <button data-v="diseno"><span class="ic">🎨</span>Diseño de la app</button>
+    <div class="sep"></div>
+    <button data-v="accesos"><span class="ic">🚀</span>Accesos directos</button>
+    <button data-v="noticias"><span class="ic">📰</span>Noticias</button>
+    <button data-v="discord"><span class="ic">🎧</span>Discord<span class="badge" id="dcBadge" hidden title="Sin configurar"></span></button>
+    <div class="sep"></div>
+    <button data-v="celular"><span class="ic">📱</span>Conectar el celular</button>
+    <button data-v="general"><span class="ic">⚙️</span>General<span class="badge" id="upBadge" hidden title="Hay una versión nueva"></span></button>
+  </nav>
+
+  <main>
+    <!-- ================= PANTALLAS ================= -->
+    <section class="view" id="v-pantallas">
+      <h2>Pantallas y widgets</h2>
+      <p class="lead">Elegí una pantalla, agregale widgets desde la derecha y acomodalos arrastrando. Tocá un widget para verlo
+        más grande y cambiarle el tamaño. Todo se guarda solo y el celular se actualiza en el acto.</p>
+      <div class="editor">
+        <div>
+          <div class="tabs" id="tabs"><span class="live" id="saved"></span></div>
+          <div class="toolbar">
+            <div class="seg"><button id="mEdit" class="sel">✏️ Editar</button><button id="mPrev">👁 Vista previa</button></div>
+            <span class="grow"></span>
+            <label>Columnas <input id="cols" type="number" min="4" max="24"></label>
+            <label>Filas <input id="rows" type="number" min="2" max="12"></label>
+            <button class="btn" id="reset" title="Volver esta pantalla a como venía">Restaurar</button>
+          </div>
+          <div class="phone" id="phone"><svg class="cell-bg" id="cells"></svg><div class="grid" id="grid"></div></div>
+          <p class="hint" id="editHint">Arrastrá un widget para moverlo, la esquina de abajo a la derecha para cambiarle el tamaño, × para sacarlo.</p>
+
+          <div class="card" style="margin-top:18px">
+            <h3>Pantallas del celular</h3>
+            <div id="pages"></div>
+            <button class="btn" id="addPage">+ Nueva pantalla</button>
+            <p class="hint">En el celular se pasan deslizando, en este orden. <b>Desactivada</b> = no se ve en el celular pero queda
+              guardada; 🗑 la elimina. Las de juegos (🎮) aparecen solas al abrir el juego y te llevan a ellas.</p>
+          </div>
+          <div class="card">
+            <h3>Forma de la pantalla</h3>
+            <label class="field" style="max-width:260px"><span>Relación ancho / alto del celular (acostado)</span>
+              <input id="aspect" type="number" min="1" max="3" step="0.01"></label>
+            <p class="hint" style="margin:0">2,22 es lo común (20:9). Solo cambia cómo se ve acá; el celular usa su pantalla real.</p>
+          </div>
+        </div>
+
+        <div class="side">
+          <div class="card" id="selCard" hidden>
+            <h3 id="selName">Widget</h3>
+            <div class="selprev" id="selPrev"></div>
+            <p class="hint" id="selDesc" style="margin:0 0 10px"></p>
+            <div class="two" style="margin-bottom:10px">
+              <label class="field" style="margin:0"><span>Ancho (columnas)</span><input id="selW" type="number" min="1"></label>
+              <label class="field" style="margin:0"><span>Alto (filas)</span><input id="selH" type="number" min="1"></label>
+            </div>
+            <p class="hint err" id="selErr" hidden style="margin:0 0 8px"></p>
+            <div class="two"><button class="btn" id="selCfg" hidden>Configurar</button><button class="btn" id="selDel">Sacar de la pantalla</button></div>
+          </div>
+          <div class="card">
+            <h3>Agregar a <span id="palFor" style="color:var(--text);text-transform:none;letter-spacing:0"></span></h3>
+            <div id="palette"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DISEÑO ================= -->
+    <section class="view" id="v-diseno" hidden>
+      <h2>Diseño de la app</h2>
+      <p class="lead">El estilo del celular. Se aplica en el acto; también se cambia desde la app (toque largo → Diseño y colores).</p>
+      <div class="cols2">
+        <div>
+          <div class="card">
+            <h3>Estilo</h3>
+            <div id="themes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:12px"></div>
+            <label class="switch"><input type="checkbox" id="light"> <span>Modo claro</span></label>
+          </div>
+          <div class="card">
+            <h3>Color de acento</h3>
+            <div id="accents" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Así se ve: <span id="thPage" style="color:var(--text);text-transform:none;letter-spacing:0"></span></h3>
+          <div class="phone mini" id="thPhone"></div>
+          <p class="hint">Es la pantalla que tenés elegida en «Pantallas y widgets».</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ACCESOS ================= -->
+    <section class="view" id="v-accesos" hidden>
+      <h2>Accesos directos</h2>
+      <p class="lead">Botones que abren programas, juegos, páginas o acciones en la PC con un toque en el celular.</p>
+      <div class="cols2">
+        <div>
+          <div class="card">
+            <h3>Agregar un acceso</h3>
+            <label class="field"><span>Qué abre</span>
+              <select id="scKind">
+                <option value="app">App instalada</option>
+                <option value="steam">Juego de Steam</option>
+                <option value="url">Página web</option>
+                <option value="path">Programa, carpeta o dirección (calc.exe, ms-settings:…)</option>
+                <option value="builtin">Acción (silenciar, apagar pantalla, bloquear)</option>
+              </select></label>
+            <label class="field"><span id="scWhat">Buscar</span>
+              <input id="scPick" list="scOptions" placeholder="Buscar…" autocomplete="off">
+              <datalist id="scOptions"></datalist>
+              <input id="scTarget" placeholder="https://…" hidden></label>
+            <div class="two" style="margin-bottom:10px">
+              <label class="field" style="margin:0;flex:none;width:70px"><span>Emoji</span><input id="scIcon" placeholder="😀" maxlength="4" style="text-align:center"></label>
+              <label class="field" style="margin:0"><span>Nombre en el botón</span><input id="scName"></label>
+              <label class="field" style="margin:0;flex:none;width:60px"><span>Color</span><input id="scColor" type="color" value="#4f8cff" style="padding:2px;height:36px"></label>
+            </div>
+            <button class="btn pri" id="scAddBtn">Agregar acceso</button>
+          </div>
+          <div class="card">
+            <h3>Tus accesos</h3>
+            <div id="scList"></div>
+            <p class="hint">Tocá el cuadrado de color para cambiarlo. El orden es el del celular.</p>
+          </div>
+        </div>
+        <div class="card"><h3>El widget en el celular</h3><div id="demoShortcuts"></div></div>
+      </div>
+    </section>
+
+    <!-- ================= NOTICIAS ================= -->
+    <section class="view" id="v-noticias" hidden>
+      <h2>Noticias</h2>
+      <p class="lead">Las fuentes del widget «Noticias». Pegá el link de un diario o blog (busca solo su RSS) o directamente el link del RSS.
+        Las baja el celular. Tocar una noticia la abre en el navegador de la PC; mantenerla apretada, en el celular.</p>
+      <div class="cols2">
+        <div>
+          <div class="card">
+            <h3>Agregar una fuente</h3>
+            <label class="field"><span>Link del diario, blog o RSS</span>
+              <input id="nwUrl" placeholder="lanacion.com.ar, https://…/rss" autocomplete="off"></label>
+            <div class="two">
+              <label class="field" style="margin:0"><span>Nombre (opcional)</span><input id="nwName"></label>
+              <button class="btn pri" id="nwAdd" style="flex:none;align-self:flex-end">Agregar</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Tus fuentes</h3>
+            <div id="nwList"></div>
+          </div>
+        </div>
+        <div class="card"><h3>El widget en el celular</h3><div id="demoNews"></div></div>
+      </div>
+    </section>
+
+    <!-- ================= DISCORD ================= -->
+    <section class="view" id="v-discord" hidden>
+      <h2>Discord</h2>
+      <p class="lead">Ver la llamada, silenciarte, cambiar de canal, leer chats y compartir pantalla desde el celular.
+        Discord pide que cada uno cree su propia «aplicación» (es gratis y se hace una sola vez).</p>
+      <div class="cols2">
+        <div>
+          <div class="card">
+            <h3>Estado <span class="pill" id="dcPill">…</span></h3>
+            <p class="hint" id="dcStatus" style="margin:0">…</p>
+          </div>
+          <div class="card">
+            <h3>Configurar</h3>
+            <ol class="steps">
+              <li>Entrá a <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> → <b>New Application</b> (el nombre es el que muestra Discord al pedir permiso).</li>
+              <li>En <b>OAuth2</b> → <b>Redirects</b>, agregá <code>http://127.0.0.1</code> y guardá.</li>
+              <li>Copiá el <b>Client ID</b> y el <b>Client Secret</b> (Reset Secret) y pegalos acá.</li>
+              <li>Abrí la pantalla de Discord en el celular: Discord te pide permiso una vez.</li>
+            </ol>
+            <label class="field"><span>Client ID</span><input id="dcId" inputmode="numeric" autocomplete="off"></label>
+            <label class="field"><span>Client secret</span><input id="dcSecret" type="password" autocomplete="off"></label>
+            <div class="two"><button class="btn pri" id="dcSave">Guardar</button><button class="btn" id="dcReset" title="Olvidar el permiso de Discord y volver a pedirlo">Volver a autorizar</button></div>
+            <p class="hint">El secreto queda solo en esta PC.</p>
+          </div>
+        </div>
+        <div class="card"><h3>El widget en el celular</h3><div id="demoDiscord"></div></div>
+      </div>
+    </section>
+
+    <!-- ================= CELULAR ================= -->
+    <section class="view" id="v-celular" hidden>
+      <h2>Conectar el celular</h2>
+      <p class="lead">Por Wi-Fi (escaneando el código) o por cable USB. Por cable también se instala o actualiza la app desde acá.</p>
+      <div class="cols2">
+        <div class="card">
+          <h3>Por cable USB</h3>
+          <div id="usb"><p class="hint" style="margin:0">…</p></div>
+          <p class="hint">Necesita la <b>Depuración USB</b>: Ajustes → Acerca del teléfono → tocá 7 veces <i>Número de compilación</i> →
+            Opciones de desarrollador → Depuración USB. Con el cable puesto, la app se conecta y se vincula sola.</p>
+        </div>
+        <div class="card" id="pair" hidden>
+          <h3>Por Wi-Fi</h3>
+          <img id="qr" alt="QR de vinculación" style="width:100%;max-width:240px;background:#fff;border-radius:12px;padding:8px;display:block">
+          <p class="hint">Abrí la app Deckito y tocá <b>Escanear QR</b> (o la cámara del celular). Tiene que estar en la misma red Wi-Fi.</p>
+          <p class="hint" id="hosts"></p>
+          <button class="btn" id="repair">Generar código nuevo</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= GENERAL ================= -->
+    <section class="view" id="v-general" hidden>
+      <h2>General</h2>
+      <p class="lead">El programa de la PC.</p>
+      <div class="card" style="max-width:640px">
+        <h3>Inicio</h3>
+        <label class="switch"><input type="checkbox" id="autostart"> <span>Iniciar Deckito con Windows</span></label>
+        <p class="hint">Queda en la bandeja del sistema, junto al reloj. Clic derecho en el ícono para salir.</p>
+      </div>
+      <div class="card" style="max-width:640px">
+        <h3>Versión</h3>
+        <p id="upStatus" style="margin:0 0 10px">…</p>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="upCheck">Buscar actualizaciones</button>
+          <button class="btn pri" id="upApply" hidden>Actualizar ahora</button>
+        </div>
+        <p class="hint">Deckito se actualiza solo desde GitHub (busca cada 6 horas) y se reinicia en un par de segundos.</p>
+      </div>
+    </section>
+  </main>
+</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+// ---------- secciones ----------
+const VIEWS = ['pantallas', 'diseno', 'accesos', 'noticias', 'discord', 'celular', 'general'];
+function show(v) {
+  if (!VIEWS.includes(v)) v = 'pantallas';
+  for (const id of VIEWS) $('v-' + id).hidden = id !== v;
+  for (const b of $('nav').querySelectorAll('button')) b.classList.toggle('sel', b.dataset.v === v);
+  if (v === 'diseno') renderThemePreview();
+  if (v === 'accesos') renderDemo('demoShortcuts', 'shortcuts');
+  if (v === 'noticias') renderDemo('demoNews', 'news');
+  if (v === 'discord') renderDemo('demoDiscord', 'discord');
+  if (v === 'celular') setTimeout(loadUsb);
+  if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
+}
+for (const b of $('nav').querySelectorAll('button')) b.onclick = () => show(b.dataset.v);
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 
 // Pantallas de juegos: solo aparecen en el celular con el juego abierto y tienen sus propios widgets.
 const GAME = { race: 'con iRacing / RaceRoom', minecraft: 'con Minecraft' };
 const DEFAULT_PAGES = ['desktop', 'news', 'shortcuts', 'processes', 'claude', 'discord', 'race', 'minecraft'];
-// id → [nombre, ancho, alto] por defecto al agregarlo
+// id → [nombre, ancho, alto] por defecto al agregarlo. Mismos ids que los `when` de ui/*Widgets.kt.
 const WIDGETS = {
   general: {
     cpu: ['CPU', 3, 4], gpu: ['GPU', 3, 4], ram: ['RAM', 3, 4], vram: ['VRAM', 3, 4],
@@ -222,14 +455,200 @@ const WIDGETS = {
     speed: ['Velocidad', 2, 2], death: ['Última muerte', 4, 1],
   },
 };
+// Agrupados en «Agregar».
+const GROUPS = {
+  general: [
+    ['Sistema', ['stats', 'cpu', 'gpu', 'ram', 'vram', 'net', 'processes', 'batteries']],
+    ['Inicio', ['home_clock', 'clock', 'weather', 'media']],
+    ['Herramientas', ['shortcuts', 'news', 'claude', 'claude_5h', 'claude_week']],
+    ['Discord', ['discord', 'discord_call']],
+  ],
+  race: [
+    ['Motor', ['shift_lights', 'rpm_bar', 'gear', 'rpm', 'speed', 'water', 'oil']],
+    ['Carrera', ['fuel', 'delta', 'lap', 'best', 'pos', 'incidents']],
+    ['Alrededor (iRacing)', ['relative', 'radar', 'pedals']],
+  ],
+  minecraft: [
+    ['Jugador', ['skin', 'hearts', 'hunger', 'air', 'armor_pts', 'xp', 'effects']],
+    ['Equipo', ['armor', 'held', 'offhand']],
+    ['Mundo', ['coords', 'place', 'time', 'light', 'speed', 'death', 'fps']],
+  ],
+};
+const DESC = {
+  stats: 'CPU, GPU, RAM y red en una tira, con gráficos.', cpu: 'Uso del procesador y temperatura (si hay fuente).',
+  gpu: 'Uso de la placa de video y temperatura.', ram: 'Memoria usada y total.', vram: 'Memoria de video usada.',
+  net: 'Bajada y subida de la PC.', processes: 'Como el administrador de tareas: tocá una fila para finalizarlo.',
+  batteries: 'Batería de mouse, teclados, auriculares y joysticks inalámbricos.',
+  home_clock: 'Hora con segundos, fecha, conexión y batería del celular.', clock: 'Hora y fecha.',
+  weather: 'Clima de tu zona (usa la ubicación aproximada del celular).', media: 'Lo que suena en la PC: carátula, controles y volumen.',
+  shortcuts: 'Botones que abren programas, juegos o páginas en la PC.', news: 'Noticias de tus fuentes. Tocar = abrir en la PC.',
+  claude: 'Cuánto te queda de Claude (5 horas y semana).', claude_5h: 'Ventana de 5 horas de Claude.', claude_week: 'Límite semanal de Claude.',
+  discord: 'Llamada, canales, chats y compartir pantalla.', discord_call: 'Barra chica con la llamada y los botones.',
+  shift_lights: 'Se prenden y parpadean como las del auto en el juego.', relative: 'Auto de adelante y de atrás con los segundos de diferencia.',
+  radar: 'Avisa si tenés un auto al costado.', pedals: 'Traza de acelerador y freno (amarillo = ABS).',
+  incidents: 'Tus incidentes y el límite de la sesión.', delta: 'Contra tu mejor vuelta.',
+  skin: 'Tu jugador en vivo (o la skin en 3D): se gira arrastrando.', light: 'Si pueden aparecer monstruos donde estás parado.',
+};
+// Se configuran en otra sección.
+const CONFIG = { shortcuts: 'accesos', news: 'noticias', discord: 'discord', discord_call: 'discord' };
 
-let layouts = null, defaults = null, screen = 'desktop';
-const widgetsFor = (id) => WIDGETS[id in GAME ? id : 'general'];
+let layouts = null, defaults = null, screen = 'desktop', selIdx = -1, previewMode = false;
+const kindOf = (pid) => pid in GAME ? pid : 'general';
+const widgetsFor = (pid) => WIDGETS[kindOf(pid)];
 const pageName = (id) => layouts.pages.find((p) => p.id === id)?.name ?? id;
+
+// ---------- datos de muestra para las vistas previas (los de la PC son los reales) ----------
+const S = { cpu: 18, gpu: 34, cpuTemp: null, gpuTemp: 48, ramUsed: 11.8, ramTotal: 31.9, vramUsed: 5.2, vramTotal: 16, rx: '1.4 MB/s', tx: '92 KB/s' };
+const WAVE = [3, 5, 4, 6, 8, 7, 5, 6, 9, 7, 6, 8, 10, 9, 7, 8, 6, 7, 9, 11, 10, 8, 9, 7];
+const C = { acc: 'var(--pacc)', good: 'var(--pgood)', warn: 'var(--pwarn)', bad: 'var(--pbad)', dim: 'var(--pdim)', text: 'var(--ptext)', track: 'var(--ptrack)' };
+const loadC = (f) => f >= 0.85 ? C.bad : f >= 0.6 ? C.warn : C.acc;
+const T = (t) => `<div class="t">${t}</div>`;
+// El tamaño sale del lugar y del largo del texto (como AutoText en la app).
+const big = (v, color = C.text, style = '') => {
+  const len = Math.max(1, String(v).replace(/<[^>]*>/g, '').length);
+  return `<div class="big" style="font-size:min(58cqh, ${Math.min(34, 165 / len).toFixed(1)}cqw);color:${color};${style}">${v}</div>`;
+};
+const bar = (f, color = C.acc) => `<div class="bar"><i style="width:${Math.round(f * 100)}%;background:${color}"></i></div>`;
+const sm = (t, style = '') => `<div class="sm" style="${style}">${t}</div>`;
+function ring(f, label, sub, color) {
+  const L = 2 * Math.PI * 40;
+  return `<div class="ring"><svg viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="40" style="fill:none;stroke:${C.track};stroke-width:9"/>
+    <circle cx="50" cy="50" r="40" transform="rotate(-90 50 50)" style="fill:none;stroke:${color};stroke-width:9;stroke-linecap:round;stroke-dasharray:${f * L} ${L}"/>
+    <text x="50" y="${sub ? 52 : 58}" text-anchor="middle" style="fill:${C.text};font:800 21px system-ui">${label}</text>
+    ${sub ? `<text x="50" y="68" text-anchor="middle" style="fill:${C.dim};font:500 9px system-ui">${sub}</text>` : ''}</svg></div>`;
+}
+function spark(pts, color, style = 'flex:1') {
+  const max = Math.max(...pts);
+  const p = pts.map((v, i) => `${(i / (pts.length - 1) * 100).toFixed(1)},${(30 - v / max * 27).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" style="${style};min-height:0;width:100%">
+    <polyline points="${p}" vector-effect="non-scaling-stroke" style="fill:none;stroke:${color};stroke-width:2"/></svg>`;
+}
+const now = () => new Date();
+const hm = () => now().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const hms = () => now().toLocaleTimeString('es-AR', { hourCycle: 'h23' });
+const dateStr = () => now().toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
+const icons = (ch, n, filled, color, empty = C.track) =>
+  `<div class="icons">${Array.from({ length: n }, (_, i) => `<span style="color:${i < filled ? color : empty}">${ch}</span>`).join('')}</div>`;
+const av = (c) => `<span class="av" style="background:${c}"></span>`;
+const AV = ['#5865f2', '#eb459e', '#57f287', '#fee75c', '#ed4245'];
+
+const MOCK = {
+  general: {
+    cpu: () => T('CPU') + ring(S.cpu / 100, Math.round(S.cpu) + '%', S.cpuTemp != null ? Math.round(S.cpuTemp) + ' °C' : '', loadC(S.cpu / 100)),
+    gpu: () => T('GPU') + ring(S.gpu / 100, Math.round(S.gpu) + '%', S.gpuTemp != null ? Math.round(S.gpuTemp) + ' °C' : '', loadC(S.gpu / 100)),
+    ram: () => { const f = S.ramUsed / S.ramTotal; return T('RAM') + ring(f, Math.round(f * 100) + '%', `${S.ramUsed.toFixed(1)} / ${S.ramTotal.toFixed(1)} GB`, loadC(f)); },
+    vram: () => { const f = S.vramUsed / S.vramTotal; return T('VRAM') + ring(f, Math.round(f * 100) + '%', `${S.vramUsed.toFixed(1)} / ${S.vramTotal.toFixed(1)} GB`, loadC(f)); },
+    net: () => T('Red') + `<div class="r f1"><div class="c f1" style="justify-content:space-around;height:100%">
+      <div class="mid" style="color:${C.acc}">↓ ${S.rx}</div><div class="mid" style="color:${C.good}">↑ ${S.tx}</div></div>
+      ${spark(WAVE, C.acc, 'flex:1.4;height:100%')}</div>`,
+    clock: () => big(hm()) + sm(dateStr(), 'text-align:center'),
+    home_clock: () => big(hms()) + sm(`${dateStr()} · 🔌 Conectado · 🔋 82 %`, 'text-align:center'),
+    weather: () => `<div class="r f1"><span style="font-size:min(60cqh,12cqw)">☀️</span>
+      <div class="c f1"><span class="mid" style="font-size:min(34cqh,7cqw)">24° Despejado</span>${sm('Buenos Aires · máx 27° · mín 16°', 'font-size:min(22cqh,4.5cqw)')}</div></div>`,
+    media: () => `<div class="r f1"><div class="img" style="height:100%;aspect-ratio:1"></div>
+      <div class="c f1" style="gap:4cqh;justify-content:center"><span class="mid">Nombre del tema</span>${sm('Artista · Spotify')}
+      ${bar(0.38)}<div class="r" style="justify-content:center;gap:8cqw;font-size:min(14cqh,7cqw)"><span>⏮</span><span>⏸</span><span>⏭</span></div>
+      <div class="r">${sm('🔊')}<div class="f1">${bar(0.7, C.dim)}</div></div></div></div>`,
+    stats: () => `<div class="r f1" style="align-items:stretch;gap:4cqw">${[['CPU', Math.round(S.cpu) + '%', C.acc], ['GPU', Math.round(S.gpu) + '%', C.good],
+      ['RAM', Math.round(S.ramUsed / S.ramTotal * 100) + '%', C.warn], ['RED', '↓' + S.rx, C.acc]].map(([k, v, c], i) =>
+      `<div class="c f1" style="gap:2cqh">${sm(k)}<span class="mid">${v}</span>${spark(WAVE.map((x, j) => x + ((j * (i + 2)) % 5)), c)}</div>`).join('')}</div>`,
+    shortcuts: (w) => {
+      const list = shortcuts.length ? shortcuts : [{ name: 'Terminal', color: '#334155' }, { name: 'Chrome', color: '#4285f4' }, { name: 'Spotify', color: '#1db954' }];
+      const cols = Math.max(2, Math.round(w.cw / 1.5)), rows = Math.max(1, Math.round(w.ch / 1.6));
+      const n = Math.min(cols * rows, list.length);
+      return `<div class="tiles" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${list.slice(0, n).map((s) =>
+        `<i style="background:${esc(s.color || '#4f8cff')}">${esc(s.icon || s.name.slice(0, 1).toUpperCase())}</i>`).join('')}</div>`;
+    },
+    processes: () => `<div class="r">${sm('Proceso', 'flex:1')}${sm('CPU', 'width:16cqw;text-align:right')}${sm('Memoria', 'width:22cqw;text-align:right')}</div>
+      <div class="lst">${[['Chrome', 6.2, '1.9 GB'], ['Discord', 2.1, '612 MB'], ['Steam', 0.8, '410 MB'], ['Code', 3.4, '880 MB'], ['Spotify', 0.6, '305 MB'], ['Explorer', 0.3, '140 MB']].map(([n, c, m]) =>
+      `<div class="r"><span class="sm" style="flex:1;color:${C.text}">${n}</span><span class="sm" style="width:16cqw;text-align:right">${c} %</span><span class="sm" style="width:22cqw;text-align:right">${m}</span></div>`).join('')}</div>`,
+    claude: () => `<div class="r f1" style="gap:6cqw">${['5 HORAS', 'SEMANA'].map((k, i) =>
+      `<div class="c f1" style="height:100%;align-items:center">${T(k)}${ring(i ? 0.58 : 0.77, (i ? 58 : 77) + '%', 'disponible', C.good)}</div>`).join('')}</div>`,
+    claude_5h: () => T('Claude · 5 horas') + ring(0.77, '77%', 'se reinicia 18:00', C.good),
+    claude_week: () => T('Claude · semana') + ring(0.58, '58%', 'se reinicia el lunes', C.good),
+    discord: () => `<div class="r">${av('#5865f2')}<div class="c f1"><span class="mid" style="font-size:min(9cqh,6cqw)">General</span>${sm('Mi servidor · 3 en la llamada', 'font-size:min(6cqh,4cqw)')}</div></div>
+      <div class="lst" style="gap:2cqh">${['Tomás', 'Juan', 'Sofi'].map((n, i) => `<div class="r"><span class="av" style="background:${AV[i]};width:9cqh;height:9cqh"></span><span class="sm" style="font-size:min(7cqh,4.5cqw);color:${i === 1 ? C.good : C.text}">${n}${i === 1 ? ' · hablando' : ''}</span></div>`).join('')}</div>
+      <div class="r" style="justify-content:space-around;font-size:min(11cqh,6cqw)"><span>🎤</span><span>🎧</span><span>🖥️</span><span style="color:${C.bad}">📞</span></div>`,
+    discord_call: () => `<div class="r f1">${AV.slice(0, 3).map(av).join('')}<span class="sm f1">General · 3</span>
+      <span style="font-size:min(40cqh,6cqw)">🎤 🎧 📞</span></div>`,
+    news: (w) => {
+      const src = news.length ? news.map((f) => f.name || hostOf(f.url)) : ['La Nación', 'Clarín', 'Xataka'];
+      const titles = ['Título de la noticia más nueva de tus fuentes', 'Otra noticia de hoy', 'Lo que pasó en tecnología', 'Una más para leer', 'Y otra'];
+      if (w.ch < 3 || w.cw < 4) return `<div class="r f1"><div class="img" style="height:100%;aspect-ratio:1.3"></div>
+        <div class="c f1">${sm(esc(src[0]))}<span class="mid" style="white-space:normal">${titles[0]}</span></div></div>`;
+      return `<div class="img" style="height:32%;width:100%"></div><span class="mid" style="white-space:normal;font-size:min(7cqh,6cqw)">${titles[0]}</span>${sm(esc(src[0]) + ' · hace 5 min', 'font-size:min(5cqh,4cqw)')}
+        <div class="lst">${titles.slice(1).map((t, i) => `<div class="r"><div class="img" style="width:12cqw;aspect-ratio:1.3"></div>
+        <div class="c f1"><span class="sm" style="color:${C.text};font-size:min(5.5cqh,4.5cqw)">${t}</span>${sm(esc(src[(i + 1) % src.length]), 'font-size:min(4.5cqh,3.8cqw)')}</div></div>`).join('')}</div>`;
+    },
+    batteries: () => T('Baterías') + `<div class="lst" style="justify-content:space-around">${[['🖱️', 'Mouse', 80, C.good], ['⌨️', 'Teclado', 95, C.good], ['🎧', 'Auriculares', 22, C.warn]].map(([e, n, p, c]) =>
+      `<div class="c" style="gap:2cqh"><div class="r"><span class="sm" style="color:${C.text};flex:1">${e} ${n}</span>${sm(p + ' %')}</div>${bar(p / 100, c)}</div>`).join('')}</div>`,
+  },
+  race: {
+    shift_lights: () => `<div class="r f1" style="justify-content:space-evenly">${Array.from({ length: 10 }, (_, k) =>
+      `<span style="height:70cqh;aspect-ratio:1;border-radius:50%;background:${k >= 7 ? C.track : k < 4 ? C.good : C.warn}"></span>`).join('')}</div>`,
+    rpm_bar: () => `<div class="r f1"><div class="f1"><div class="bar" style="height:40cqh"><i style="width:72%;background:${C.good}"></i></div></div></div>`,
+    gear: () => big('4', C.text, 'font-size:min(85cqh,60cqw)'),
+    speed: () => T('km/h') + big('182'), rpm: () => T('RPM') + big('7200'),
+    water: () => T('Agua') + big('88°'), oil: () => T('Aceite') + big('104°'),
+    fuel: () => T('Combustible') + big('35.2 L') + sm('8.3 vueltas', 'text-align:center'),
+    delta: () => T('Delta') + big('-0.234', C.good), lap: () => T('Vuelta') + big('1:02.345'),
+    best: () => T('Mejor') + big('1:41.900', C.good), pos: () => T('Pos') + big('P3'),
+    incidents: () => T('Incidentes') + big('4x / 17x'),
+    pedals: () => T('Pedales') + `<div class="r f1"><svg class="f1" viewBox="0 0 100 40" preserveAspectRatio="none" style="height:100%">
+      <polyline points="0,4 30,4 34,38 60,38 70,20 80,6 100,4" vector-effect="non-scaling-stroke" style="fill:none;stroke:${C.good};stroke-width:2.5"/>
+      <polyline points="0,38 30,38 33,5 40,8 48,22 58,38 100,38" vector-effect="non-scaling-stroke" style="fill:none;stroke:${C.bad};stroke-width:2.5"/></svg>
+      <div style="width:4cqw;height:100%;background:${C.track};border-radius:3px;position:relative"><i style="position:absolute;bottom:0;left:0;right:0;height:10%;background:${C.bad};border-radius:3px"></i></div>
+      <div style="width:4cqw;height:100%;background:${C.track};border-radius:3px;position:relative"><i style="position:absolute;bottom:0;left:0;right:0;height:90%;background:${C.good};border-radius:3px"></i></div></div>`,
+    radar: () => `<div class="r f1" style="justify-content:center;gap:5cqw">
+      <span style="width:8cqw;height:80cqh;border-radius:4px;background:${C.bad}"></span><span style="width:14cqw;height:80cqh;border-radius:5px;background:${C.text}"></span>
+      <span style="width:8cqw;height:80cqh;border-radius:4px;background:${C.track}"></span></div>`,
+    relative: () => `<div class="c f1" style="justify-content:space-around">${[['▲', 'P2 #44 Max Rossi', '1.2', C.text], ['▼', 'P4 #7 Lucía Pérez (-1V)', '0.8', C.acc]].map(([a, n, g, c]) =>
+      `<div class="r"><span class="mid" style="color:${C.dim}">${a}</span><span class="mid f1" style="font-weight:500;color:${c}">${n}</span><span class="mid" style="color:${c}">${g}</span></div>`).join('')}</div>`,
+  },
+  minecraft: {
+    skin: () => `<div class="r f1" style="justify-content:center"><svg viewBox="0 0 16 32" style="height:100%">
+      <rect x="4" y="0" width="8" height="8" fill="#c68e63"/><rect x="4" y="0" width="8" height="3" fill="#3b2412"/>
+      <rect x="4" y="8" width="8" height="12" fill="#2aa3a3"/><rect x="0" y="8" width="4" height="12" fill="#c68e63"/><rect x="12" y="8" width="4" height="12" fill="#c68e63"/>
+      <rect x="4" y="20" width="4" height="12" fill="#3a3aa8"/><rect x="8" y="20" width="4" height="12" fill="#33339a"/></svg></div>`,
+    coords: () => `<div class="c f1" style="justify-content:space-around">${[['X', '124.5'], ['Y', '64'], ['Z', '-310.2']].map(([k, v]) =>
+      `<div class="r"><span class="mid" style="color:${C.dim};width:12cqw">${k}</span><span class="mid">${v}</span></div>`).join('')}</div>`,
+    place: () => `<div class="r f1"><span class="mid">🌍 Overworld</span>${sm('· Llanuras')}</div>`,
+    hearts: () => icons('❤', 10, 9, '#e53935'), hunger: () => icons('🍗', 10, 10, C.text),
+    air: () => icons('●', 10, 7, '#4fc3f7'), armor_pts: () => icons('◆', 10, 8, '#cfd8dc'),
+    xp: () => `<div class="c f1" style="justify-content:center;gap:4cqh"><span class="mid" style="color:#7cb342;text-align:center">Nivel 12</span>${bar(0.4, '#7cb342')}</div>`,
+    fps: () => big('144') ,
+    armor: () => `<div class="r f1" style="gap:4cqw">${['⛑️', '👕', '👖', '👢'].map((e, i) =>
+      `<div class="c f1" style="align-items:center;gap:3cqh"><span class="mid">${e}</span><div style="width:100%">${bar([0.9, 0.7, 0.45, 0.2][i], [C.good, C.good, C.warn, C.bad][i])}</div></div>`).join('')}</div>`,
+    held: () => big('⛏️'), offhand: () => big('🛡️'),
+    effects: () => `<div class="lst" style="justify-content:space-around">${[['⚡', 'Velocidad II', '1:30'], ['🌙', 'Visión nocturna', '∞']].map(([e, n, t]) =>
+      `<div class="r"><span class="mid">${e}</span><span class="sm f1" style="color:${C.text}">${n}</span>${sm(t)}</div>`).join('')}</div>`,
+    time: () => big('13:40') + sm('☀️ Día 12 · despejado', 'text-align:center'),
+    light: () => T('Luz') + big('9') + sm('sin monstruos', `text-align:center;color:${C.good}`),
+    speed: () => T('Velocidad') + big('4.3') + sm('bloques/s', 'text-align:center'),
+    death: () => `<div class="r f1"><span class="mid">☠️</span><span class="mid" style="font-weight:500">180 63 -250</span>${sm('Overworld')}</div>`,
+  },
+};
+function mockHtml(kind, id, w) {
+  try {
+    const f = MOCK[kind]?.[id];
+    return f ? f(w) : big(esc(id), C.dim, 'font-size:min(30cqh,10cqw)');
+  } catch { return big(esc(id), C.dim, 'font-size:min(30cqh,10cqw)'); }
+}
+const card = (kind, w, label) =>
+  `<div class="wcard"><div class="wc">${mockHtml(kind, w.w, w)}</div>${label ? `<span class="nm">${esc(label)}</span>` : ''}</div>`;
+// Proporción de una celda (ancho/alto) en el celular.
+const cellRatio = (L) => layouts.aspect * L.rows / L.cols;
+// Caja con la proporción del widget, de alto máximo `h` px.
+function wbox(kind, w, L, h, label) {
+  const ratio = w.cw * cellRatio(L) / w.ch;
+  return `<div class="wbox" style="width:min(100%, ${(h * ratio).toFixed(0)}px);aspect-ratio:${ratio.toFixed(3)}">${card(kind, w, label)}</div>`;
+}
 
 // ---------- estado en vivo ----------
 const gb = (b) => (b / 1024 ** 3).toFixed(1);
 const rate = (b) => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB/s' : (b / 1024).toFixed(0) + ' KB/s';
+const MODE_NAME = { desktop: 'Escritorio', iracing: 'iRacing', r3e: 'RaceRoom', minecraft: 'Minecraft' };
 function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   // El agente solo mide la PC si alguien lo pide (los números de arriba).
@@ -247,7 +666,8 @@ function connect() {
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.t === 'mode') {
-      $('mode').textContent = m.mode;
+      $('modePill').textContent = MODE_NAME[m.mode] ?? m.mode;
+      $('modePill').className = 'pill' + (m.mode === 'desktop' ? '' : ' on');
       // Abrir el editor en la pantalla del juego que se está jugando.
       const s = m.mode === 'iracing' || m.mode === 'r3e' ? 'race' : m.mode;
       if (layouts?.screens[s] && s in GAME && !dirtyOnce) select(s);
@@ -260,15 +680,32 @@ function connect() {
       $('gpu').textContent = (m.gpu == null ? '–' : m.gpu.toFixed(0) + '%') + t(m.gpu_temp);
       $('ram').textContent = gb(m.ram_used) + '/' + gb(m.ram_total) + ' GB';
       $('net').textContent = '↓' + rate(m.net_rx) + ' ↑' + rate(m.net_tx);
+      Object.assign(S, {
+        cpu: m.cpu, gpu: m.gpu ?? S.gpu, cpuTemp: m.cpu_temp ?? null, gpuTemp: m.gpu_temp ?? null,
+        ramUsed: m.ram_used / 1024 ** 3, ramTotal: m.ram_total / 1024 ** 3,
+        vramUsed: m.vram_used != null ? m.vram_used / 1024 ** 3 : S.vramUsed, vramTotal: m.vram_total != null ? m.vram_total / 1024 ** 3 : S.vramTotal,
+        rx: rate(m.net_rx), tx: rate(m.net_tx),
+      });
     }
   };
 }
+// Las vistas previas con datos de la PC se refrescan solas (sin molestar si se está arrastrando).
+setInterval(() => { if (layouts && !dragging && !$('v-pantallas').hidden) refreshMocks(); }, 2000);
+function refreshMocks() {
+  const L = cur(), kind = kindOf(screen);
+  $('grid').querySelectorAll('.w').forEach((el) => {
+    const w = L.widgets[+el.dataset.i];
+    if (w) el.querySelector('.wc').innerHTML = mockHtml(kind, w.w, w);
+  });
+  renderSel();
+}
 
 // ---------- editor ----------
-let dirtyOnce = false;
+let dirtyOnce = false, dragging = false;
 const cur = () => (layouts.screens[screen] ??= { cols: 12, rows: 6, widgets: [] });
 
 function select(s) {
+  if (screen !== s) selIdx = -1;
   screen = s;
   renderPages();
   render();
@@ -280,7 +717,7 @@ function renderPages() {
   for (const b of [...tabs.querySelectorAll('button')]) b.remove();
   for (const p of layouts.pages) {
     const b = document.createElement('button');
-    b.textContent = p.name + (p.hidden ? ' (desactivada)' : ''); b.dataset.s = p.id;
+    b.textContent = (p.id in GAME ? '🎮 ' : '') + p.name + (p.hidden ? ' (desactivada)' : ''); b.dataset.s = p.id;
     if (p.hidden) b.title = 'Desactivada: no se ve en el celular';
     b.className = (p.id === screen ? 'sel' : '') + (p.hidden ? ' hid' : '');
     b.onclick = () => select(p.id);
@@ -290,26 +727,25 @@ function renderPages() {
   box.innerHTML = '';
   layouts.pages.forEach((p, i) => {
     const row = document.createElement('div');
-    row.className = 'pg' + (p.hidden ? ' off' : '');
+    row.className = 'item' + (p.hidden ? ' off' : '');
     const game = p.id in GAME;
-    row.innerHTML = `<input type="text" maxlength="24">
-      ${game ? `<span class="tag" title="Aparece sola cuando abrís el juego">🎮</span>` : ''}
-      <button class="ic" data-a="up" title="Subir">▲</button>
-      <button class="ic" data-a="down" title="Bajar">▼</button>
-      <button class="sw ${p.hidden ? '' : 'on'}" data-a="eye"
+    row.innerHTML = `<span class="dot">${game ? '🎮' : i + 1}</span><input type="text" maxlength="24">
+      <button class="ib" data-a="up" title="Subir">▲</button>
+      <button class="ib" data-a="down" title="Bajar">▼</button>
+      <button class="sw ${p.hidden ? '' : 'on'}"
         title="${p.hidden ? 'Desactivada: el celular no la muestra. Tocá para activarla' : 'Activa: se ve en el celular. Tocá para desactivarla'}">${p.hidden ? 'Desactivada' : 'Activa'}</button>
-      <button class="ic" data-a="del" title="Eliminar la pantalla y sus widgets">🗑</button>`;
+      <button class="ib" data-a="del" title="Eliminar la pantalla y sus widgets">🗑</button>`;
     const name = row.querySelector('input');
     name.value = p.name;
-    name.title = game ? 'Solo aparece ' + GAME[p.id] + ' abierto' : '';
-    name.onfocus = () => { if (screen !== p.id) { screen = p.id; render(); markTabs(); } };
+    name.title = game ? 'Solo aparece ' + GAME[p.id] + ' abierto' : 'Nombre (tocá para cambiarlo)';
+    name.onfocus = () => { if (screen !== p.id) select(p.id); };
     name.onchange = () => { p.name = name.value.trim() || p.name; pagesChanged(); };
-    const [up, down, del] = row.querySelectorAll('.ic');
+    const [up, down, del] = row.querySelectorAll('.ib');
     const eye = row.querySelector('.sw');
     up.disabled = i === 0;
     down.disabled = i === layouts.pages.length - 1;
     del.disabled = game;
-    if (game) del.title = 'Las de juegos no se borran (se pueden ocultar)';
+    if (game) del.title = 'Las de juegos no se borran (se pueden desactivar)';
     up.onclick = () => { layouts.pages.splice(i - 1, 0, layouts.pages.splice(i, 1)[0]); pagesChanged(); };
     down.onclick = () => { layouts.pages.splice(i + 1, 0, layouts.pages.splice(i, 1)[0]); pagesChanged(); };
     eye.onclick = () => {
@@ -321,16 +757,12 @@ function renderPages() {
       if (layouts.pages.filter((q) => !(q.id in GAME)).length <= 1) return alert('Tiene que quedar al menos una pantalla.');
       if (!confirm(`¿Eliminar la pantalla «${p.name}» con sus widgets? No se puede deshacer (si solo querés sacarla del celular, desactivala).`)) return;
       layouts.pages.splice(i, 1);
-      // Las de fábrica dejan la grilla guardada (si se vuelve a agregar con el mismo nombre no importa: id nuevo).
       if (!DEFAULT_PAGES.includes(p.id)) delete layouts.screens[p.id];
-      if (screen === p.id) screen = layouts.pages[0].id;
+      if (screen === p.id) { screen = layouts.pages[0].id; selIdx = -1; }
       pagesChanged();
     };
     box.appendChild(row);
   });
-}
-function markTabs() {
-  for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('sel', b.dataset.s === screen);
 }
 function pagesChanged() { renderPages(); changed(); }
 $('addPage').onclick = () => {
@@ -340,12 +772,26 @@ $('addPage').onclick = () => {
   const id = 'p' + Math.random().toString(36).slice(2, 8);
   layouts.pages.push({ id, name: name.slice(0, 24), hidden: false });
   layouts.screens[id] = { cols: 12, rows: 6, widgets: [] };
-  screen = id;
+  screen = id; selIdx = -1;
   pagesChanged();
 };
 
+// Modo editar / vista previa
+function setPreview(on) {
+  previewMode = on;
+  $('mEdit').classList.toggle('sel', !on);
+  $('mPrev').classList.toggle('sel', on);
+  $('phone').classList.toggle('preview', on);
+  $('editHint').textContent = on
+    ? 'Así se ve en el celular (con datos de ejemplo; los de la PC son los reales). Volvé a «Editar» para mover o agregar.'
+    : 'Arrastrá un widget para moverlo, la esquina de abajo a la derecha para cambiarle el tamaño, × para sacarlo.';
+  if (on) { selIdx = -1; renderSel(); render(); }
+}
+$('mEdit').onclick = () => setPreview(false);
+$('mPrev').onclick = () => setPreview(true);
+
 function render() {
-  const L = cur();
+  const L = cur(), kind = kindOf(screen);
   $('cols').value = L.cols; $('rows').value = L.rows; $('aspect').value = layouts.aspect;
   $('phone').style.aspectRatio = layouts.aspect;
 
@@ -356,35 +802,109 @@ function render() {
   let lines = '';
   for (let c = 1; c < L.cols; c++) lines += `<line x1="${c}" y1="0" x2="${c}" y2="${L.rows}"/>`;
   for (let r = 1; r < L.rows; r++) lines += `<line x1="0" y1="${r}" x2="${L.cols}" y2="${r}"/>`;
-  svg.innerHTML = `<g stroke="#1c1f26" stroke-width="0.03" vector-effect="non-scaling-stroke">${lines}</g>`;
+  svg.innerHTML = `<g style="stroke:var(--ptrack)" stroke-width="1" vector-effect="non-scaling-stroke">${lines}</g>`;
 
   const grid = $('grid');
-  grid.innerHTML = '';
+  grid.innerHTML = L.widgets.length ? '' : `<div class="empty">Pantalla vacía.<br>Agregale widgets desde «Agregar», a la derecha.</div>`;
+  if (selIdx >= L.widgets.length) selIdx = -1;
   L.widgets.forEach((w, i) => {
     const el = document.createElement('div');
-    el.className = 'w';
+    el.className = 'w' + (i === selIdx ? ' sel' : '');
+    el.dataset.i = i;
     place(el, w, L);
     const name = widgetsFor(screen)[w.w]?.[0] ?? w.w;
-    el.innerHTML = `<div>${name}<span class="x" title="Sacar">×</span><span class="rz"></span></div>`;
-    el.querySelector('.x').onpointerdown = (e) => { e.stopPropagation(); L.widgets.splice(i, 1); changed(); };
+    el.innerHTML = card(kind, w, name);
+    el.firstChild.insertAdjacentHTML('beforeend', '<span class="x" title="Sacar">×</span><span class="rz" title="Cambiar el tamaño"></span>');
+    el.querySelector('.x').onpointerdown = (e) => { e.stopPropagation(); removeWidget(i); };
     el.querySelector('.rz').onpointerdown = (e) => drag(e, el, i, 'resize');
     el.firstChild.onpointerdown = (e) => drag(e, el, i, 'move');
     grid.appendChild(el);
   });
+  renderSel();
+  renderPalette();
+}
+$('grid').onpointerdown = (e) => { if (e.target === $('grid') && selIdx >= 0) { selIdx = -1; render(); } };
 
-  // Paleta: los que no están puestos
+function removeWidget(i) {
+  const L = cur();
+  L.widgets.splice(i, 1);
+  if (selIdx === i) selIdx = -1; else if (selIdx > i) selIdx--;
+  changed();
+}
+
+// Paleta: los widgets de esta pantalla, agrupados, con su vista previa.
+function renderPalette() {
+  const L = cur(), kind = kindOf(screen), list = widgetsFor(screen);
+  $('palFor').textContent = '«' + pageName(screen) + '»';
+  const used = new Set(L.widgets.map((w) => w.w));
   const pal = $('palette');
   pal.innerHTML = '';
-  const used = new Set(L.widgets.map((w) => w.w));
-  const free = Object.entries(widgetsFor(screen)).filter(([id]) => !used.has(id));
-  if (!free.length) pal.innerHTML = '<span class="none">Están todos puestos.</span>';
-  for (const [id, [name, cw, ch]] of free) {
-    const b = document.createElement('button');
-    b.className = 'btn'; b.textContent = '+ ' + name;
-    b.onclick = () => add(id, cw, ch);
-    pal.appendChild(b);
+  const listed = new Set();
+  const groups = GROUPS[kind].map(([g, ids]) => [g, ids.filter((id) => id in list)]);
+  const rest = Object.keys(list).filter((id) => !groups.some(([, ids]) => ids.includes(id)));
+  if (rest.length) groups.push(['Otros', rest]);
+  for (const [g, ids] of groups) {
+    const box = document.createElement('div');
+    box.className = 'palgroup';
+    box.innerHTML = `<span>${g}</span><div class="pals"></div>`;
+    for (const id of ids) {
+      if (listed.has(id)) continue;
+      listed.add(id);
+      const [name, cw, ch] = list[id];
+      const w = { w: id, cw: Math.min(cw, L.cols), ch: Math.min(ch, L.rows) };
+      const b = document.createElement('button');
+      b.className = 'pal' + (used.has(id) ? ' used' : '');
+      b.title = (DESC[id] ?? name) + (used.has(id) ? '\nYa está en esta pantalla: tocá para seleccionarlo.' : '\nTocá para agregarlo.');
+      b.innerHTML = `<div class="pv">${wbox(kind, w, L, 56)}</div><div class="lb"><span>${esc(name)}</span>${used.has(id) ? '<small>✓</small>' : ''}</div>`;
+      b.onclick = () => {
+        if (previewMode) setPreview(false);
+        if (used.has(id)) { selIdx = L.widgets.findIndex((x) => x.w === id); render(); return; }
+        if (addAt(L, id, cw, ch)) { selIdx = L.widgets.length - 1; changed(); }
+      };
+      box.querySelector('.pals').appendChild(b);
+    }
+    pal.appendChild(box);
   }
 }
+
+// Widget seleccionado: vista grande, tamaño, sacar.
+function renderSel() {
+  const L = cur(), w = L.widgets[selIdx], card_ = $('selCard');
+  if (!w || previewMode) { card_.hidden = true; return; }
+  card_.hidden = false;
+  const kind = kindOf(screen);
+  $('selName').textContent = widgetsFor(screen)[w.w]?.[0] ?? w.w;
+  $('selPrev').innerHTML = wbox(kind, w, L, 170);
+  $('selDesc').textContent = DESC[w.w] ?? '';
+  $('selDesc').hidden = !DESC[w.w];
+  for (const [id, k, max] of [['selW', 'cw', L.cols], ['selH', 'ch', L.rows]]) {
+    const inp = $(id);
+    inp.max = max;
+    if (document.activeElement !== inp) inp.value = w[k];
+  }
+  const cfg = CONFIG[w.w];
+  $('selCfg').hidden = !cfg;
+  if (cfg) $('selCfg').onclick = () => show(cfg);
+}
+function resizeSel() {
+  const L = cur(), w = L.widgets[selIdx];
+  if (!w) return;
+  const cw = Math.min(Math.max(+$('selW').value || w.cw, 1), L.cols - w.x);
+  const ch = Math.min(Math.max(+$('selH').value || w.ch, 1), L.rows - w.y);
+  const cand = { ...w, cw, ch };
+  if (!fits(L, cand, selIdx)) {
+    $('selErr').textContent = 'No entra: hay otro widget en el medio. Movelo o achicá este.';
+    $('selErr').hidden = false;
+    $('selW').value = w.cw; $('selH').value = w.ch;
+    return;
+  }
+  $('selErr').hidden = true;
+  Object.assign(w, cand);
+  changed();
+}
+$('selW').onchange = resizeSel;
+$('selH').onchange = resizeSel;
+$('selDel').onclick = () => { if (selIdx >= 0) removeWidget(selIdx); };
 
 function place(el, w, L) {
   el.style.left = (w.x / L.cols * 100) + '%';
@@ -397,19 +917,19 @@ const overlaps = (a, b) => a.x < b.x + b.cw && b.x < a.x + a.cw && a.y < b.y + b
 const fits = (L, w, skip) => w.x >= 0 && w.y >= 0 && w.x + w.cw <= L.cols && w.y + w.ch <= L.rows
   && L.widgets.every((o, k) => k === skip || !overlaps(o, w));
 
-function add(id, cw, ch) {
-  const L = cur();
-  // Primer lugar libre; si no entra, se achica hasta 1×1.
+// Primer lugar libre; si no entra, se achica hasta 1×1.
+function addAt(L, id, cw, ch) {
   for (let s = 0; ; s++) {
     const w = { w: id, x: 0, y: 0, cw: Math.max(1, Math.min(cw, L.cols) - s), ch: Math.max(1, Math.min(ch, L.rows) - s) };
     for (w.y = 0; w.y + w.ch <= L.rows; w.y++)
       for (w.x = 0; w.x + w.cw <= L.cols; w.x++)
-        if (fits(L, w, -1)) { L.widgets.push(w); return changed(); }
-    if (w.cw === 1 && w.ch === 1) return alert('No hay lugar libre en la grilla.');
+        if (fits(L, w, -1)) { L.widgets.push(w); return true; }
+    if (w.cw === 1 && w.ch === 1) { alert('No hay lugar libre en la pantalla: sacá o achicá algún widget.'); return false; }
   }
 }
 
 function drag(e, el, i, kind) {
+  if (previewMode) return;
   e.preventDefault(); e.stopPropagation();
   const L = cur(), w = L.widgets[i], orig = { ...w };
   const rect = $('grid').getBoundingClientRect();
@@ -417,7 +937,7 @@ function drag(e, el, i, kind) {
   const sx = e.clientX, sy = e.clientY;
   el.classList.add('drag');
   el.setPointerCapture(e.pointerId);
-  const target = e.target;
+  dragging = true;
   let cand = { ...w };
 
   const move = (ev) => {
@@ -432,9 +952,11 @@ function drag(e, el, i, kind) {
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);
     el.classList.remove('drag', 'bad');
+    dragging = false;
+    selIdx = i;
     if (fits(L, cand, i) && (cand.x !== orig.x || cand.y !== orig.y || cand.cw !== orig.cw || cand.ch !== orig.ch)) {
       Object.assign(w, cand); changed();
-    } else place(el, orig, L);
+    } else { place(el, orig, L); render(); }
   };
   el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', up);
@@ -445,6 +967,7 @@ let saveTimer = null;
 function changed() {
   dirtyOnce = true;
   render();
+  refreshDemos();
   clearTimeout(saveTimer);
   $('saved').textContent = 'Guardando…'; $('saved').className = 'live';
   saveTimer = setTimeout(save, 250);
@@ -469,14 +992,65 @@ function resize(key, v, min, max) {
   L[key] = v;
   const dim = key === 'cols' ? ['x', 'cw'] : ['y', 'ch'];
   L.widgets = L.widgets.filter((w) => w[dim[0]] < v).map((w) => ({ ...w, [dim[1]]: Math.min(w[dim[1]], v - w[dim[0]]) }));
+  selIdx = -1;
   changed();
 }
 $('reset').onclick = () => {
   const def = defaults.screens[screen];
-  if (!confirm(def ? `¿Volver «${pageName(screen)}» al layout de fábrica?` : `¿Vaciar «${pageName(screen)}»?`)) return;
+  if (!confirm(def ? `¿Volver «${pageName(screen)}» a como venía de fábrica?` : `¿Vaciar «${pageName(screen)}»?`)) return;
   layouts.screens[screen] = def ? structuredClone(def) : { cols: cur().cols, rows: cur().rows, widgets: [] };
+  selIdx = -1;
   changed();
 };
+
+// ---------- widget de una sección (accesos, noticias, Discord): vista previa + agregar a una pantalla ----------
+function renderDemo(boxId, wid) {
+  const box = $(boxId);
+  if (!layouts || !box) return;
+  const [name, cw, ch] = WIDGETS.general[wid];
+  const L = { cols: 12, rows: 6 };
+  const where = layouts.pages.filter((p) => !(p.id in GAME) && layouts.screens[p.id]?.widgets.some((w) => w.w === wid));
+  const opts = layouts.pages.filter((p) => !(p.id in GAME))
+    .map((p) => `<option value="${esc(p.id)}" ${p.id === screen ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  box.innerHTML = `<div class="demo">${wbox('general', { w: wid, cw, ch }, L, 260)}</div>
+    <p class="hint" style="margin:0 0 10px">${where.length
+      ? 'Está en: ' + where.map((p) => `<a href="#pantallas" data-p="${esc(p.id)}">${esc(p.name)}</a>`).join(', ')
+      : `Todavía no está en ninguna pantalla.`}</p>
+    <div class="two"><select>${opts}</select><button class="btn">Agregar «${esc(name)}»</button></div>`;
+  for (const a of box.querySelectorAll('a[data-p]')) a.onclick = (e) => { e.preventDefault(); select(a.dataset.p); show('pantallas'); };
+  box.querySelector('button').onclick = () => {
+    const pid = box.querySelector('select').value;
+    const P = (layouts.screens[pid] ??= { cols: 12, rows: 6, widgets: [] });
+    if (P.widgets.some((w) => w.w === wid)) return toast(`Ya está en «${pageName(pid)}»`);
+    if (!addAt(P, wid, cw, ch)) return;
+    if (screen === pid) selIdx = P.widgets.length - 1;
+    changed();
+    toast(`Agregado a «${pageName(pid)}»`);
+  };
+}
+function refreshDemos() {
+  if (!$('v-accesos').hidden) renderDemo('demoShortcuts', 'shortcuts');
+  if (!$('v-noticias').hidden) renderDemo('demoNews', 'news');
+  if (!$('v-discord').hidden) renderDemo('demoDiscord', 'discord');
+  if (!$('v-diseno').hidden) renderThemePreview();
+}
+
+// Pantalla completa sin edición (Diseño).
+function renderThemePreview() {
+  if (!layouts) return;
+  const L = cur(), kind = kindOf(screen), ph = $('thPhone');
+  $('thPage').textContent = '«' + pageName(screen) + '»';
+  ph.style.aspectRatio = layouts.aspect;
+  ph.innerHTML = '<div class="grid"></div>';
+  const g = ph.firstChild;
+  for (const w of L.widgets) {
+    const el = document.createElement('div');
+    el.className = 'w';
+    place(el, w, L);
+    el.innerHTML = card(kind, w);
+    g.appendChild(el);
+  }
+}
 
 // ---------- vinculación ----------
 async function loadPair() {
@@ -498,7 +1072,7 @@ $('repair').onclick = async () => {
 // Mismos temas que android/.../ui/Theme.kt (acá solo para mostrarlos; la app tiene los de verdad).
 const blobs = (base, list) => list.map(([x, y, r, c]) => `radial-gradient(circle at ${x}% ${y}%, ${c}d9, transparent ${r}%)`).join(',') + ',' + base;
 const carbon = (base, c) => `repeating-linear-gradient(45deg, ${c} 0 3px, transparent 3px 6px), ${base}`;
-const grid = (base) => `linear-gradient(#7c3aed22 1px, transparent 1px) 0 0/24px 24px, linear-gradient(90deg, #7c3aed1a 1px, transparent 1px) 0 0/24px 24px, ${base}`;
+const gridBg = (base) => `linear-gradient(#7c3aed22 1px, transparent 1px) 0 0/24px 24px, linear-gradient(90deg, #7c3aed1a 1px, transparent 1px) 0 0/24px 24px, ${base}`;
 const THEMES = [
   { id: 'grafito', name: 'Grafito',
     dark: { bg: '#0e0f12', card: '#181a20', border: 'transparent', text: '#f2f3f5', accent: '#4f8cff', r: 14 },
@@ -517,8 +1091,8 @@ const THEMES = [
     dark: { bg: '#000', card: '#000', border: '#26282f', text: '#fff', accent: '#22d3ee', r: 12 },
     light: { bg: '#fff', card: '#fff', border: '#e4e4e7', text: '#000', accent: '#0891b2', r: 12 } },
   { id: 'neon', name: 'Neón', glow: true,
-    dark: { bg: grid('#06060b'), card: '#0b0b14', border: null, text: '#f5f3ff', accent: '#00f0ff', r: 10 },
-    light: { bg: grid('#f7f5ff'), card: '#ffffff', border: null, text: '#1e1b4b', accent: '#00a3c4', r: 10 } },
+    dark: { bg: gridBg('#06060b'), card: '#0b0b14', border: null, text: '#f5f3ff', accent: '#00f0ff', r: 10 },
+    light: { bg: gridBg('#f7f5ff'), card: '#ffffff', border: null, text: '#1e1b4b', accent: '#00a3c4', r: 10 } },
   { id: 'carbon', name: 'Carbono', stripe: true,
     dark: { bg: carbon('#0b0b0c', '#ffffff08'), card: '#141416', border: '#2a2a2e', text: '#f4f4f5', accent: '#e10600', r: 6 },
     light: { bg: carbon('#e9e9eb', '#0000000b'), card: '#ffffff', border: '#d4d4d8', text: '#18181b', accent: '#e10600', r: 6 } },
@@ -545,56 +1119,58 @@ function renderThemes() {
     const v = variant(t, theme.light);
     const acc = theme.accent ?? v.accent;
     const b = document.createElement('button');
-    b.className = 'theme' + (t.id === theme.theme ? ' sel' : '');
-    b.innerHTML = `<div class="pv" style="background:${v.bg}">
-      <i style="left:6%;top:12%;width:50%;height:76%;${cardCss(v, acc)}"></i>
-      <i style="left:61%;top:12%;width:33%;height:34%;${cardCss(v, acc)}"></i>
-      <i style="left:61%;top:54%;width:33%;height:34%;${cardCss(v, acc)}"></i>
-      <i style="left:13%;top:34%;width:26%;height:12%;background:${v.text};border-radius:2px"></i>
-      <i style="left:13%;top:62%;width:34%;height:7%;background:${acc};border-radius:4px"></i></div>${t.name}`;
+    b.className = 'pal' + (t.id === theme.theme ? ' sel' : '');
+    if (t.id === theme.theme) b.style.borderColor = 'var(--accent)';
+    b.innerHTML = `<div class="pv" style="height:70px;padding:0;background:${v.bg};position:relative;display:block">
+      <i style="position:absolute;left:6%;top:12%;width:50%;height:76%;${cardCss(v, acc)}"></i>
+      <i style="position:absolute;left:61%;top:12%;width:33%;height:34%;${cardCss(v, acc)}"></i>
+      <i style="position:absolute;left:61%;top:54%;width:33%;height:34%;${cardCss(v, acc)}"></i>
+      <i style="position:absolute;left:13%;top:34%;width:26%;height:12%;background:${v.text};border-radius:2px"></i>
+      <i style="position:absolute;left:13%;top:62%;width:34%;height:7%;background:${acc};border-radius:4px"></i></div>
+      <div class="lb"><span>${t.name}</span>${t.id === theme.theme ? '<small>✓</small>' : ''}</div>`;
     b.onclick = () => setTheme({ ...theme, theme: t.id });
     box.appendChild(b);
   }
   $('light').checked = theme.light;
-  const cur = variant(THEMES.find((t) => t.id === theme.theme) ?? THEMES[0], theme.light);
+  const curT = variant(THEMES.find((t) => t.id === theme.theme) ?? THEMES[0], theme.light);
   const acc = $('accents');
   acc.innerHTML = '';
   for (const a of ACCENTS) {
     const b = document.createElement('button');
-    b.style.background = a ?? `conic-gradient(${cur.accent}, ${cur.accent}55, ${cur.accent})`;
-    b.title = a ? a : 'El del tema';
+    b.style.cssText = `width:30px;height:30px;border-radius:50%;cursor:pointer;padding:0;font:700 11px system-ui;color:#fff;border:2px solid ${(a ?? null) === (theme.accent ?? null) ? 'var(--text)' : 'transparent'};`
+      + `background:${a ?? `conic-gradient(${curT.accent}, ${curT.accent}55, ${curT.accent})`}`;
+    b.title = a ? a : 'El del estilo';
     if (!a) b.textContent = 'A';
-    if ((a ?? null) === (theme.accent ?? null)) b.className = 'sel';
     b.onclick = () => setTheme({ ...theme, accent: a });
     acc.appendChild(b);
   }
-  // El editor de la grilla muestra el tema elegido.
-  const ph = $('phone').style, a2 = theme.accent ?? cur.accent;
-  ph.setProperty('--pbg', cur.bg);
-  ph.setProperty('--pcard', cur.card);
-  ph.setProperty('--pborder', cur.border === 'transparent' ? 'rgba(127,127,127,.15)' : (cur.border ?? a2));
-  ph.setProperty('--ptext', cur.text);
-  ph.setProperty('--pradius', cur.r * 0.6 + 'px');
-  ph.setProperty('--pblur', cur.glass ? 'blur(10px)' : 'none');
-  ph.setProperty('--pglow', cur.glow ? `0 0 10px ${a2}88` : 'none');
+  // Todas las vistas previas usan el tema elegido.
+  const st = document.documentElement.style, a2 = theme.accent ?? curT.accent;
+  st.setProperty('--pbg', curT.bg);
+  st.setProperty('--pcard', curT.card);
+  st.setProperty('--pborder', curT.border === 'transparent' ? 'rgba(127,127,127,.15)' : (curT.border ?? a2));
+  st.setProperty('--ptext', curT.text);
+  st.setProperty('--pacc', a2);
+  st.setProperty('--pradius', curT.r * 0.6 + 'px');
+  st.setProperty('--pblur', curT.glass ? 'blur(10px)' : 'none');
+  st.setProperty('--pglow', curT.glow ? `0 0 10px ${a2}88` : 'none');
 }
 async function setTheme(t) {
   theme = t;
   renderThemes();
   const r = await fetch('/api/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(t) });
-  if (!r.ok) alert('No se pudo cambiar el tema: ' + await r.text());
+  if (!r.ok) alert('No se pudo cambiar el estilo: ' + await r.text());
 }
 $('light').onchange = () => setTheme({ ...theme, light: $('light').checked });
 
 // ---------- accesos directos ----------
 let shortcuts = [], installed = null;
-const KIND_NAME = { app: 'Programa', cmd: 'Programa', steam: 'Steam', url: 'Web', builtin: 'Acción' };
+const KIND_NAME = { app: 'Programa', cmd: 'Programa', steam: 'Juego de Steam', url: 'Página web', builtin: 'Acción' };
 const BUILTINS = [
   { name: 'Silenciar / activar sonido', target: 'mute', icon: '🔇' },
   { name: 'Apagar pantalla', target: 'monitor_off', icon: '🌙' },
   { name: 'Bloquear la PC', target: 'lock', icon: '🔒' },
 ];
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 async function loadShortcuts() {
   shortcuts = await fetch('/api/shortcuts').then((r) => r.json()).catch(() => []);
@@ -605,22 +1181,23 @@ function renderShortcuts() {
   box.innerHTML = shortcuts.length ? '' : '<p class="hint" style="margin:0 0 6px">Todavía no hay accesos.</p>';
   shortcuts.forEach((s, i) => {
     const row = document.createElement('div');
-    row.className = 'sc';
+    row.className = 'item';
     row.title = s.target;
-    row.innerHTML = `<label class="dot" style="background:${s.color};cursor:pointer" title="Cambiar color">${esc(s.icon || s.name.slice(0, 1).toUpperCase())}
-        <input type="color" value="${s.color}" hidden></label>
-      <span class="nm">${esc(s.name)}<br><span class="kd">${KIND_NAME[s.kind]}</span></span>
-      <span class="pg" style="border:0;padding:0;background:none">
-        <button class="ic" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button>
-        <button class="ic" title="Bajar" ${i === shortcuts.length - 1 ? 'disabled' : ''}>▼</button>
-        <button class="ic" title="Sacar">×</button></span>`;
-    const [up, down, del] = row.querySelectorAll('.ic');
+    row.innerHTML = `<label class="dot" style="background:${esc(s.color)};cursor:pointer" title="Cambiar color">${esc(s.icon || s.name.slice(0, 1).toUpperCase())}
+        <input type="color" value="${esc(s.color)}" hidden></label>
+      <span class="nm">${esc(s.name)}<br><span class="kd">${KIND_NAME[s.kind] ?? s.kind}</span></span>
+      <button class="ib" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button>
+      <button class="ib" title="Bajar" ${i === shortcuts.length - 1 ? 'disabled' : ''}>▼</button>
+      <button class="ib" title="Sacar">✕</button>`;
+    const [up, down, del] = row.querySelectorAll('.ib');
     row.querySelector('input').onchange = (e) => { s.color = e.target.value; saveShortcuts(); };
     up.onclick = () => { shortcuts.splice(i - 1, 0, shortcuts.splice(i, 1)[0]); saveShortcuts(); };
     down.onclick = () => { shortcuts.splice(i + 1, 0, shortcuts.splice(i, 1)[0]); saveShortcuts(); };
     del.onclick = () => { shortcuts.splice(i, 1); saveShortcuts(); };
     box.appendChild(row);
   });
+  refreshDemos();
+  if (layouts && !$('v-pantallas').hidden) render();
 }
 async function saveShortcuts() {
   renderShortcuts();
@@ -633,6 +1210,7 @@ async function scKindChanged() {
   const kind = $('scKind').value, list = kind === 'app' || kind === 'steam' || kind === 'builtin';
   $('scPick').hidden = !list;
   $('scTarget').hidden = list;
+  $('scWhat').textContent = { app: 'Programa', steam: 'Juego', url: 'Dirección de la página', path: 'Ruta o comando', builtin: 'Acción' }[kind];
   $('scTarget').placeholder = kind === 'url' ? 'https://…' : 'C:\\Juegos\\juego.exe, calc.exe, ms-settings:…';
   $('scPick').value = '';
   const dl = $('scOptions');
@@ -691,12 +1269,14 @@ $('scAddBtn').onclick = () => {
   $('scPick').value = $('scTarget').value = $('scName').value = $('scIcon').value = '';
   $('scName').dataset.touched = '';
   saveShortcuts();
+  toast('Acceso agregado');
 };
 // La lista de programas se busca recién cuando se va a usar.
 $('scPick').onfocus = () => { if (!installed) scKindChanged(); };
 
 // ---------- noticias ----------
 let news = [];
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 async function loadNews() {
   news = await fetch('/api/news').then((r) => r.json()).catch(() => []);
   renderNews();
@@ -705,23 +1285,22 @@ function renderNews() {
   const box = $('nwList');
   box.innerHTML = news.length ? '' : '<p class="hint" style="margin:0 0 6px">Todavía no hay fuentes.</p>';
   news.forEach((f, i) => {
-    let host = f.url;
-    try { host = new URL(f.url).hostname.replace(/^www\./, ''); } catch {}
+    const host = hostOf(f.url);
     const row = document.createElement('div');
-    row.className = 'sc';
+    row.className = 'item';
     row.title = f.url;
-    row.innerHTML = `<span class="dot" style="background:var(--line)">📰</span>
-      <span class="nm">${esc(f.name || host)}<br><span class="kd">${esc(host)}</span></span>
-      <span class="pg" style="border:0;padding:0;background:none">
-        <button class="ic" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button>
-        <button class="ic" title="Bajar" ${i === news.length - 1 ? 'disabled' : ''}>▼</button>
-        <button class="ic" title="Sacar">×</button></span>`;
-    const [up, down, del] = row.querySelectorAll('.ic');
+    row.innerHTML = `<span class="dot">📰</span>
+      <span class="nm">${esc(f.name || host)}<br><span class="kd">${esc(f.url)}</span></span>
+      <button class="ib" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button>
+      <button class="ib" title="Bajar" ${i === news.length - 1 ? 'disabled' : ''}>▼</button>
+      <button class="ib" title="Sacar">✕</button>`;
+    const [up, down, del] = row.querySelectorAll('.ib');
     up.onclick = () => { news.splice(i - 1, 0, news.splice(i, 1)[0]); saveNews(); };
     down.onclick = () => { news.splice(i + 1, 0, news.splice(i, 1)[0]); saveNews(); };
     del.onclick = () => { news.splice(i, 1); saveNews(); };
     box.appendChild(row);
   });
+  refreshDemos();
 }
 async function saveNews() {
   renderNews();
@@ -739,6 +1318,7 @@ $('nwAdd').onclick = () => {
   news.push(name ? { url, name } : { url });
   $('nwUrl').value = $('nwName').value = '';
   saveNews();
+  toast('Fuente agregada');
 };
 $('nwUrl').onkeydown = (e) => { if (e.key === 'Enter') $('nwAdd').click(); };
 
@@ -753,24 +1333,31 @@ $('autostart').onchange = async () => {
   if (!r.ok) alert('No se pudo cambiar: ' + await r.text());
   loadSettings();
 };
+
 // ---------- Discord ----------
 const DC_STATUS = {
   ready: 'Conectado', connecting: 'Conectando…', authorize: 'Esperando que aceptes en la ventana de Discord',
-  not_running: 'Discord no está abierto', no_config: 'Sin configurar', error: 'Error', idle: 'Se conecta cuando el celular muestra Discord',
+  not_running: 'Discord no está abierto', no_config: 'Sin configurar', error: 'Error', idle: 'Listo: se conecta cuando el celular muestra Discord',
 };
 async function loadDiscord() {
   const d = await fetch('/api/discord').then((r) => r.json()).catch(() => null);
   if (!d) return;
   if (document.activeElement !== $('dcId')) $('dcId').value = d.client_id || '';
-  $('dcSecret').placeholder = d.has_secret ? 'Client secret (guardado; dejalo vacío para no cambiarlo)' : 'Client secret';
-  const st = d.status ? (DC_STATUS[d.status] ?? d.status) : DC_STATUS.idle;
-  $('dcStatus').textContent = st + (d.status === 'ready' && d.user ? ` como ${d.user}` : '') + (d.msg && d.status !== 'ready' ? ` · ${d.msg}` : '');
+  $('dcSecret').placeholder = d.has_secret ? 'Guardado (dejalo vacío para no cambiarlo)' : '';
+  const configured = !!(d.client_id && d.has_secret);
+  const status = !configured ? 'no_config' : (d.status ?? 'idle');
+  const st = DC_STATUS[status] ?? status;
+  $('dcPill').textContent = status === 'ready' ? 'Conectado' : configured ? 'Configurado' : 'Sin configurar';
+  $('dcPill').className = 'pill' + (status === 'ready' ? ' on' : configured ? '' : ' warn');
+  $('dcStatus').textContent = st + (status === 'ready' && d.user ? ` como ${d.user}` : '') + (d.msg && status !== 'ready' ? ` · ${d.msg}` : '');
+  $('dcBadge').hidden = configured;
 }
 $('dcSave').onclick = async () => {
   const r = await fetch('/api/discord', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: $('dcId').value.trim(), client_secret: $('dcSecret').value.trim() }) });
   if (!r.ok) return alert('No se pudo guardar: ' + await r.text());
   $('dcSecret').value = '';
+  toast('Discord guardado');
   loadDiscord();
 };
 $('dcReset').onclick = async () => {
@@ -796,7 +1383,8 @@ function usbBtn(text, onclick, title = '') {
   return b;
 }
 async function loadUsb() {
-  if (usbBusy || document.hidden) return;
+  // Solo con la sección a la vista (adb tarda).
+  if (usbBusy || document.hidden || $('v-celular').hidden) return;
   usbBusy = true;
   const u = await fetch('/api/usb').then((r) => r.json()).catch(() => null);
   usbBusy = false;
@@ -813,7 +1401,7 @@ async function loadUsb() {
   if (!u.devices.length) return p('No hay ningún celular conectado con la depuración USB activada.');
   for (const d of u.devices) {
     const row = document.createElement('div');
-    row.className = 'sc';
+    row.className = 'item';
     row.style.flexWrap = 'wrap';
     const via = { usb: 'USB', wifi: 'Wi-Fi (depuración)', emulador: 'emulador' }[d.kind] ?? d.kind;
     let st;
@@ -823,7 +1411,7 @@ async function loadUsb() {
     else if (!d.installed) st = 'No tiene Deckito';
     else if (u.apk && d.installed !== u.apk && newerVer(u.apk, d.installed)) st = `Deckito ${esc(d.installed)} · hay ${esc(u.apk)}`;
     else st = `Deckito ${esc(d.installed)} ✓`;
-    row.innerHTML = `<span class="dot" style="background:var(--line)">📱</span><span class="nm">${esc(d.model)}<br><span class="kd">${via} · ${st}</span></span>`;
+    row.innerHTML = `<span class="dot">📱</span><span class="nm">${esc(d.model)}<br><span class="kd">${via} · ${st}</span></span>`;
     if (d.state === 'device' && !d.busy) {
       const btns = document.createElement('span');
       btns.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap';
@@ -856,9 +1444,10 @@ function showUpdate(u) {
     available: `Hay una versión nueva: ${u.latest}`, downloading: `Bajando ${u.latest}…`, error: u.msg,
   }[u.status] ?? u.status;
   $('upStatus').innerHTML = `Versión <b>${esc(u.current)}</b> · ${esc(st || '')}` +
-    (u.dev && u.status === 'available' ? '<br>Este Deckito está compilado a mano: no se reemplaza solo.' : '') +
+    (u.dev && u.status === 'available' ? '<br><span class="hint">Este Deckito está compilado a mano: no se reemplaza solo.</span>' : '') +
     (u.page && u.status === 'available' ? ` · <a href="${esc(u.page)}" target="_blank" rel="noopener">novedades</a>` : '');
   $('upApply').hidden = !(u.status === 'available' && !u.dev);
+  $('upBadge').hidden = !(u.status === 'available' && !u.dev);
 }
 async function loadUpdate() {
   showUpdate(await fetch('/api/update').then((r) => r.json()).catch(() => null));
@@ -884,8 +1473,8 @@ window.addEventListener('focus', loadSettings);
   loadSettings();
   loadDiscord();
   loadUpdate();
-  loadUsb();
-  fetch('/api/theme').then((r) => r.json()).then((t) => { theme = t; renderThemes(); }).catch(() => renderThemes());
+  renderThemes();
+  fetch('/api/theme').then((r) => r.json()).then((t) => { theme = t; renderThemes(); refreshDemos(); if (layouts) render(); }).catch(() => {});
   [layouts, defaults] = await Promise.all([
     fetch('/api/layouts').then((r) => r.json()),
     fetch('/api/layouts/default').then((r) => r.json()),
@@ -893,6 +1482,7 @@ window.addEventListener('focus', loadSettings);
   if (!Array.isArray(layouts.pages)) layouts.pages = structuredClone(defaults.pages);
   for (const p of layouts.pages) layouts.screens[p.id] ??= structuredClone(defaults.screens[p.id] ?? { cols: 12, rows: 6, widgets: [] });
   select(layouts.pages.find((p) => !p.hidden)?.id ?? layouts.pages[0].id);
+  show(location.hash.slice(1));
   connect();
   loadShortcuts();
   loadNews();
