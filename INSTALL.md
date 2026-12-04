@@ -1,83 +1,49 @@
 # Instalar Deckito
 
-Son dos partes: el **agente** en la PC (Windows 10/11) y la **app** en el celular (Android 5.0 o más nuevo).
+Son dos partes: el **programa de la PC** (Windows 10/11) y la **app del celular** (Android 5.0 o más nuevo).
 El mod de Minecraft es opcional.
 
-## La forma fácil: bajarlo listo
+## 1. Bajar los archivos
 
-En [**Releases**](https://github.com/TomyBenitez/Deckito/releases/latest) están los tres archivos ya compilados:
+Entrá a [**Releases**](https://github.com/TomyBenitez/Deckito/releases/latest) y bajá:
 
 | Archivo | Dónde va |
 |---|---|
-| `deckito.exe` | En la PC. Doble clic y listo (seguí con [Usarlo](#usarlo)) |
-| `deckito-<versión>.apk` | En el celular. Abrilo desde Descargas; Android te pide permitir "instalar apps desconocidas" para el navegador o el administrador de archivos |
-| `deckito-minecraft-fabric-<versión>.jar` | En la carpeta `mods` de Minecraft (opcional, ver [Mod de Minecraft](#mod-de-minecraft)) |
+| `deckito.exe` | En la PC |
+| `deckito-<versión>.apk` | En el celular |
+| `deckito-minecraft-fabric-<versión>.jar` | En Minecraft (opcional) |
 
-> Windows puede mostrar **"Windows protegió su PC"** porque el `.exe` no está firmado por una empresa:
+## 2. PC
+
+1. Poné `deckito.exe` en la carpeta que quieras (es un solo archivo, no se instala).
+2. Hacé **doble clic**. Aparece un ícono junto al reloj y se abre el **panel** en el navegador
+   (`http://127.0.0.1:8765`).
+   - Clic en el ícono: abre el panel. Clic derecho: **Iniciar con Windows** o **Salir**.
+
+> Windows puede mostrar **"Windows protegió su PC"** porque el programa no está firmado por una empresa:
 > **Más información → Ejecutar de todas formas**.
+>
+> Después Windows pregunta por el **firewall**: permitilo en **redes privadas** (hace falta para conectar el
+> celular por Wi-Fi).
 
-Después seguí con [Conectarla con la PC](#conectarla-con-la-pc). Si preferís compilar todo vos, seguí leyendo.
+Desde el panel armás las pantallas, los accesos directos y el diseño. Los cambios llegan al celular en el acto.
 
----
+## 3. Celular
 
-## 1. PC: el agente
+1. Pasá el `.apk` al celular (o bajalo directo desde el celular) y abrilo desde **Descargas**.
+2. Android te pide permitir **"instalar apps desconocidas"** para el navegador o el administrador de archivos:
+   permitilo y tocá **Instalar**. La app se llama **Deckito**.
 
-### Compilarlo
+## 4. Conectar el celular con la PC
 
-1. Instalá Rust desde https://rustup.rs. Si te lo pide, instalá también las **Build Tools de Visual Studio**
-   (carga de trabajo "Desarrollo para el escritorio con C++"): hacen falta para compilar en Windows.
-2. Bajá este repositorio (botón **Code → Download ZIP**, o `git clone https://github.com/TomyBenitez/Deckito.git`).
-3. En una terminal, dentro de la carpeta `agent`:
-   ```
-   cargo build --release
-   ```
-4. El programa queda en `agent\target\release\deckito.exe`. Podés copiarlo a donde quieras (es un solo archivo).
+El celular y la PC tienen que estar en la **misma red Wi-Fi**, con el programa de la PC abierto.
 
-### Usarlo
+1. En el panel de la PC (`http://127.0.0.1:8765`), arriba a la derecha, está el **QR de vinculación**.
+2. Escanealo con la **cámara del celular**, o en la app mantené apretado en cualquier lado → **Escanear QR**.
+3. Listo. La conexión va cifrada y solo funciona con el código de ese QR. Para invalidarlo, en el panel tocá
+   **Generar código nuevo** (después hay que volver a escanear).
 
-- Hacé **doble clic en `deckito.exe`**. Aparece un ícono junto al reloj y se abre el **panel** en el navegador
-  (`http://127.0.0.1:8765`).
-  - Clic en el ícono: abre el panel. Clic derecho: **Iniciar con Windows** o **Salir**.
-- La primera vez Windows pregunta por el **firewall**: permitilo en redes privadas si vas a usar el celular por Wi-Fi.
-- Desde el panel armás las pantallas, los accesos directos y el diseño. Los cambios llegan al celular en el acto.
-
-> Antes de recompilar, cerrá el agente (clic derecho en el ícono → Salir): si está abierto, Windows no deja
-> reemplazar el `.exe`.
-
----
-
-## 2. Celular: la app
-
-### Compilarla e instalarla
-
-1. Instalá [Android Studio](https://developer.android.com/studio).
-2. En el celular, activá las **opciones de desarrollador**: Ajustes → Acerca del teléfono → tocá 7 veces
-   **Número de compilación**. Después, en Opciones de desarrollador, activá **Depuración USB**.
-3. Conectá el celular por USB y aceptá el aviso **¿Permitir depuración USB?**.
-4. En Android Studio, abrí la carpeta `android` del repositorio y esperá a que termine el *Gradle sync*.
-   Si te sugiere actualizar Gradle o el plugin de Android, **no hace falta**.
-5. Elegí tu celular arriba y tocá **Run ▶**. La app se instala como **Deckito**.
-
-### Conectarla con la PC
-
-Hay dos formas. Las dos pueden usarse a la vez; la app prueba primero USB y después Wi-Fi.
-
-**Por USB** (la más simple). Con el agente corriendo y el celular conectado:
-```
-adb reverse tcp:8765 tcp:8765
-```
-`adb` viene con Android Studio (`%LOCALAPPDATA%\Android\Sdk\platform-tools`). Hay que repetirlo cada vez que
-reconectás el cable. La primera vez que se conecta por USB, la app queda **vinculada para Wi-Fi sola**.
-
-**Por Wi-Fi** (sin cable). El celular y la PC tienen que estar en la misma red:
-1. Abrí el panel de la PC (`http://127.0.0.1:8765`): arriba a la derecha está el **QR de vinculación**.
-2. En la app, mantené apretado en cualquier lado → **Escanear QR** (o escanealo con la cámara del celular).
-3. Listo: la conexión va cifrada (TLS) y solo funciona con el código de ese QR. Si querés invalidarlo,
-   en el panel tocá **Generar código nuevo**.
-
-> **El cable no conecta?** Algunos celulares fallan en los puertos USB 3 (azules). Probá otro puerto, o usá
-> la depuración inalámbrica: Opciones de desarrollador → **Depuración inalámbrica** → `adb connect <ip>:<puerto>`
-> (el puerto de conexión, no el de vinculación) y después el mismo `adb reverse`.
+La vinculación se hace una sola vez: después, cada vez que abrís la app, se conecta sola.
 
 ### Usar la app
 
@@ -87,14 +53,15 @@ reconectás el cable. La primera vez que se conecta por USB, la app queda **vinc
 
 ---
 
-## 3. Extras (opcionales)
+## Extras (opcionales)
 
 ### Uso de Claude
 
 La pantalla **Claude** muestra tu uso (5 horas y semanal) si tenés **Claude Code** con sesión iniciada en la
-PC. No hay que configurar nada: el agente usa esa sesión mientras mirás esa pantalla.
+PC. No hay que configurar nada.
 
-Si además querés que se actualice al instante en cada respuesta, en `%USERPROFILE%\.claude\settings.json` agregá:
+Si además querés que se actualice al instante en cada respuesta, en `%USERPROFILE%\.claude\settings.json` agregá
+(con la ruta donde guardaste `deckito.exe`):
 ```json
 "statusLine": { "type": "command", "command": "\"C:\\ruta\\a\\deckito.exe\" --statusline" }
 ```
@@ -121,28 +88,14 @@ lo que Discord reconoce, como juegos).
 
 Para Minecraft Java con **Fabric Loader** (no necesita Fabric API).
 
-1. Instalá un **JDK 25** (por ejemplo, [Eclipse Temurin](https://adoptium.net)).
-2. En la carpeta `mods/minecraft-fabric`:
-   ```
-   gradlew.bat build
-   ```
-3. Copiá `build\libs\deckito-0.1.0.jar` a la carpeta `mods` de tu instancia
-   (`%APPDATA%\.minecraft\mods`, o la de tu launcher, por ejemplo CurseForge: *Abrir carpeta → mods*).
+Copiá el `.jar` a la carpeta `mods` de tu instancia (`%APPDATA%\.minecraft\mods`, o la de tu launcher; en
+CurseForge: clic derecho en la instancia → *Abrir carpeta* → `mods`).
 
-Con el agente corriendo, al entrar a un mundo el celular muestra el HUD y tu jugador en vivo.
+Con el programa de la PC abierto, al entrar a un mundo el celular muestra el HUD y tu jugador en vivo.
 
 ### iRacing y RaceRoom
 
-No hace falta instalar nada: el agente lee la telemetría que publican los simuladores. Abrí el simulador y
-el celular cambia a la pantalla de carreras.
-
-### Probar sin jugar
-
-```
-cd agent
-cargo run --release -- --demo race    # datos falsos de carreras
-cargo run --release -- --demo mc      # datos falsos de Minecraft
-```
+No hace falta instalar nada: abrí el simulador y el celular cambia solo a la pantalla de carreras.
 
 ---
 
@@ -150,9 +103,9 @@ cargo run --release -- --demo mc      # datos falsos de Minecraft
 
 | Problema | Qué probar |
 |---|---|
-| La app dice "Conectando con la PC…" | Fijate que el agente esté corriendo (ícono junto al reloj). Por USB: repetí `adb reverse tcp:8765 tcp:8765`. Por Wi-Fi: misma red y firewall permitido |
+| La app dice "Conectando con la PC…" | Fijate que el programa de la PC esté abierto (ícono junto al reloj), que estén en la misma red y que el firewall lo permita en redes privadas |
 | "La PC generó un código nuevo" | Escaneá el QR del panel otra vez |
+| No aparece el ícono junto al reloj | Puede estar escondido en la flechita **^** de la barra de tareas |
 | Discord: "Falta configurar" | Cargá el Client ID y el Secret en el panel (ver arriba) |
 | Discord: "Discord está cerrado" | Abrí la app de escritorio de Discord (no la del navegador) |
 | Claude: "Todavía no hay datos" | Iniciá sesión en Claude Code en la PC |
-| No se puede compilar el agente | Cerrá `deckito.exe` (clic derecho en el ícono → Salir) y volvé a compilar |
