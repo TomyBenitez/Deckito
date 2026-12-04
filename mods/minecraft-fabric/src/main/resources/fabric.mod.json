@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "deckito",
+  "version": "${version}",
+  "name": "Deckito",
+  "description": "Manda coordenadas, vida, hambre y durabilidad al agente de Deckito para verlos en el celular.",
+  "authors": ["Tomás"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.tomas.phonebox.PhoneBoxClient"]
+  },
+  "mixins": ["deckito.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": ">=26.1",
+    "java": ">=25"
+  }
+}

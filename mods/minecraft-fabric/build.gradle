@@ -1,0 +1,45 @@
+plugins {
+    // Plugin para versiones sin ofuscar (26.1+): no remapea nada, así que no hay `mappings`.
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = 'deckito'
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // Solo Fabric Loader, sin Fabric API.
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+
+// Prueba de íconos sin jugar: .\gradlew runClient -PiconTest=C:\ruta\carpeta
+// (dibuja ítems difíciles a PNG en esa carpeta y cierra el juego).
+loom {
+    runs {
+        client {
+            if (project.hasProperty('iconTest')) vmArg "-Ddeckito.iconTest=${project.property('iconTest')}"
+        }
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+}

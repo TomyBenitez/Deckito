@@ -1,0 +1,30 @@
+# Notas internas del proyecto
+CLAUDE.md
+.claude/
+
+# Herramientas locales
+.github/modernize/
+.vscode/
+.idea/
+*.iml
+
+# Rust
+agent/target/
+
+# Android / Gradle
+**/build/
+**/.gradle/
+**/.kotlin/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Mod de Minecraft: mundo de prueba de runClient
+mods/minecraft-fabric/run/
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store

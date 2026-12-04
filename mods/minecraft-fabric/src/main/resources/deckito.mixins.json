@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "com.tomas.phonebox.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["MinecraftMixin", "GameRendererMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

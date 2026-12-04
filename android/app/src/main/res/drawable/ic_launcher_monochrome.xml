@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Para los íconos temáticos (Android 13+): una sola tinta, el sistema la colorea. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M29,34 H79 A7,7 0 0 1 86,41 V67 A7,7 0 0 1 79,74 H29 A7,7 0 0 1 22,67 V41 A7,7 0 0 1 29,34 Z M30,38 H78 A4,4 0 0 1 82,42 V66 A4,4 0 0 1 78,70 H30 A4,4 0 0 1 26,66 V42 A4,4 0 0 1 30,38 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,41 H43 A3,3 0 0 1 46,44 V64 A3,3 0 0 1 43,67 H32 A3,3 0 0 1 29,64 V44 A3,3 0 0 1 32,41 Z M52,41 H76 A3,3 0 0 1 79,44 V49 A3,3 0 0 1 76,52 H52 A3,3 0 0 1 49,49 V44 A3,3 0 0 1 52,41 Z M52,56 H76 A3,3 0 0 1 79,59 V64 A3,3 0 0 1 76,67 H52 A3,3 0 0 1 49,64 V59 A3,3 0 0 1 52,56 Z" />
+</vector>

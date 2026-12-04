@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deckito – panel</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root {
+    --bg: #0e0f12; --card: #181a20; --line: #2a2d35; --text: #f2f3f5; --dim: #8a8f9c;
+    --accent: #4f8cff; --good: #3ddc84; --bad: #ff4d4d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; gap: 24px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  .pill { padding: 2px 10px; border-radius: 99px; background: var(--line); color: var(--dim); }
+  .pill.on { background: #173d27; color: var(--good); }
+  .stats { display: flex; gap: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--text); }
+  main { display: grid; grid-template-columns: 1fr 300px; gap: 20px; padding: 20px; }
+  .pages { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+  .pg { display: flex; gap: 4px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
+  .pg.off { opacity: .55; }
+  .pg input[type=text] { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; padding: 2px 4px; border-radius: 4px; }
+  .pg input[type=text]:focus { outline: 1px solid var(--accent); }
+  .pg .ic { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; padding: 2px 4px; border-radius: 4px; }
+  .pg .ic:hover { color: var(--text); background: var(--line); }
+  .pg .ic:disabled { opacity: .25; cursor: default; background: none; }
+  .pg .tag { font-size: 10px; color: var(--dim); white-space: nowrap; }
+  .tabs button.hid { opacity: .5; }
+  .sc { display: flex; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; margin-bottom: 6px; }
+  .sc .dot { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #fff; }
+  .sc .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sc .kd { font-size: 11px; color: var(--dim); }
+  .scAdd { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
+  .scAdd input, .scAdd select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; width: 100%; }
+  .scAdd .two { display: flex; gap: 6px; }
+  .scAdd input[type=color] { width: 44px; padding: 2px; flex: none; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; align-items: center; }
+  .tabs button, .btn { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; font: inherit; }
+  .tabs button.sel { background: var(--accent); border-color: var(--accent); }
+  .btn:hover, .tabs button:hover { border-color: var(--accent); }
+  .tabs .live { margin-left: auto; color: var(--dim); font-size: 12px; }
+  #phone { position: relative; width: 100%; background: var(--pbg, #000); border: 10px solid #22252c; border-radius: 22px; user-select: none; touch-action: none; overflow: hidden; }
+  #grid { position: absolute; inset: 0; }
+  .cell-bg { position: absolute; inset: 0; pointer-events: none; }
+  .w { position: absolute; padding: 3px; }
+  .w > div { width: 100%; height: 100%; background: var(--pcard, var(--card)); border: 1px solid var(--pborder, var(--line)); color: var(--ptext, var(--text));
+    border-radius: var(--pradius, 10px); backdrop-filter: var(--pblur, none); -webkit-backdrop-filter: var(--pblur, none); box-shadow: var(--pglow, none); display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; cursor: grab; overflow: hidden; position: relative; padding: 4px; }
+  .w.drag > div { border-color: var(--accent); cursor: grabbing; box-shadow: 0 0 0 2px var(--accent); z-index: 2; }
+  .w.bad > div { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); }
+  .w .x { position: absolute; top: 4px; right: 6px; color: var(--dim); cursor: pointer; font-weight: 400; display: none; }
+  .w .rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--dim) 50%); border-bottom-right-radius: 9px; display: none; }
+  .w:hover .x, .w:hover .rz { display: block; }
+  .w .x:hover { color: var(--bad); }
+  aside h3 { margin: 0 0 8px; font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+  .palette { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
+  .palette button { text-align: left; }
+  .palette .none { color: var(--dim); }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .row input { width: 60px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 12px; }
+  #saved { font-size: 12px; color: var(--dim); }
+  .switch { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .switch input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .pairbox { margin-bottom: 24px; }
+  .pairbox img { width: 100%; max-width: 240px; background: #fff; border-radius: 12px; padding: 8px; display: block; }
+  .pairbox code { font-size: 11px; }
+  #saved.err { color: var(--bad); }
+  .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .theme { cursor: pointer; border: 2px solid transparent; border-radius: 12px; padding: 0; background: none; color: var(--dim); font: inherit; font-size: 12px; text-align: center; }
+  .theme .pv { height: 58px; border-radius: 10px; position: relative; overflow: hidden; margin-bottom: 4px; }
+  .theme .pv i { position: absolute; display: block; }
+  .theme.sel { border-color: var(--accent); color: var(--text); }
+  .theme:hover { color: var(--text); }
+  .accents { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+  .accents button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; font: 700 10px system-ui; color: #fff; }
+  .accents button.sel { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Deckito</h1>
+  <span id="status" class="pill">Desconectado</span>
+  <span>Modo: <b id="mode">–</b></span>
+  <div class="stats">
+    <span>CPU <b id="cpu">–</b></span><span>GPU <b id="gpu">–</b></span>
+    <span>RAM <b id="ram">–</b></span><span>Red <b id="net">–</b></span>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="tabs" id="tabs">
+      <span class="live" id="saved"></span>
+    </div>
+    <div id="phone"><svg class="cell-bg" id="cells"></svg><div id="grid"></div></div>
+    <p class="hint">Arrastrá para mover, la esquina inferior derecha para cambiar el tamaño, × para sacar.
+      Los cambios se guardan solos y el celular se actualiza en el acto.</p>
+  </section>
+  <aside>
+    <div id="pair" class="pairbox" hidden>
+      <h3>Vincular celular</h3>
+      <img id="qr" alt="QR de vinculación">
+      <p class="hint">Abrí la app Deckito y tocá <b>Escanear QR</b>. El celular tiene que estar en la misma red Wi-Fi.
+        Por USB no hace falta: <code>adb reverse tcp:8765 tcp:8765</code>.</p>
+      <p class="hint" id="hosts"></p>
+      <button class="btn" id="repair">Generar código nuevo</button>
+    </div>
+    <h3>Pantallas</h3>
+    <div class="pages" id="pages"></div>
+    <button class="btn" id="addPage">+ Nueva pantalla</button>
+    <p class="hint" style="margin:6px 0 24px">En el celular se pasan deslizando, en este orden. Las de juegos aparecen solas al abrir el juego (y te lleva a ellas).</p>
+    <h3>Accesos directos</h3>
+    <div id="scList"></div>
+    <div class="scAdd">
+      <select id="scKind">
+        <option value="app">App instalada</option>
+        <option value="steam">Juego de Steam</option>
+        <option value="url">Página web</option>
+        <option value="path">Programa, carpeta o dirección (calc.exe, ms-settings:…)</option>
+        <option value="builtin">Acción (silenciar, apagar pantalla, bloquear)</option>
+      </select>
+      <input id="scPick" list="scOptions" placeholder="Buscar…" autocomplete="off">
+      <datalist id="scOptions"></datalist>
+      <input id="scTarget" placeholder="https://…" hidden>
+      <div class="two"><input id="scIcon" placeholder="😀" maxlength="4" title="Emoji (opcional, si no hay ícono)" style="width:52px;flex:none;text-align:center">
+        <input id="scName" placeholder="Nombre en el botón"><input id="scColor" type="color" value="#4f8cff" title="Color"></div>
+      <button class="btn" id="scAddBtn">Agregar acceso</button>
+    </div>
+    <p class="hint" style="margin:4px 0 24px">Van en el widget «Accesos directos». Un toque en el celular lo abre en la PC.</p>
+    <h3>Diseño de la app</h3>
+    <div class="themes" id="themes"></div>
+    <label class="switch"><input type="checkbox" id="light"> <span>Modo claro</span></label>
+    <div class="accents" id="accents"></div>
+    <p class="hint" style="margin:4px 0 24px">Se aplica en el celular en el acto. También se puede cambiar desde la app (toque largo → Diseño y colores).</p>
+    <h3>Agregar</h3>
+    <div class="palette" id="palette"></div>
+    <h3>Grilla</h3>
+    <div class="row">Columnas <input id="cols" type="number" min="4" max="24"></div>
+    <div class="row">Filas <input id="rows" type="number" min="2" max="12"></div>
+    <div class="row">Relación <input id="aspect" type="number" min="1" max="3" step="0.01"> <span class="hint" style="margin:0">ancho/alto</span></div>
+    <button class="btn" id="reset">Restaurar esta pantalla</button>
+    <h3 style="margin-top:24px">Discord</h3>
+    <p class="hint" id="dcStatus" style="margin-top:0">…</p>
+    <div class="scAdd">
+      <input id="dcId" placeholder="Client ID" inputmode="numeric" autocomplete="off">
+      <input id="dcSecret" type="password" placeholder="Client secret" autocomplete="off">
+      <div class="two"><button class="btn" id="dcSave">Guardar</button><button class="btn" id="dcReset" title="Olvidar el permiso de Discord y volver a pedirlo">Volver a autorizar</button></div>
+    </div>
+    <p class="hint" style="margin:4px 0 24px">Discord pide una aplicación propia: en
+      <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers</a> → New Application →
+      OAuth2: agregá el redirect <code>http://127.0.0.1</code> y copiá el Client ID y el Client Secret. El nombre de la aplicación es el que
+      muestra Discord al pedir permiso. El secreto queda solo en esta PC.</p>
+    <h3 style="margin-top:24px">Configuración</h3>
+    <label class="switch"><input type="checkbox" id="autostart"> <span>Iniciar Deckito con Windows</span></label>
+    <p class="hint">Queda en la bandeja del sistema, junto al reloj. Clic derecho en el ícono para salir.</p>
+  </aside>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// Pantallas de juegos: solo aparecen en el celular con el juego abierto y tienen sus propios widgets.
+const GAME = { race: 'con iRacing / RaceRoom', minecraft: 'con Minecraft' };
+const DEFAULT_PAGES = ['desktop', 'shortcuts', 'processes', 'claude', 'discord', 'race', 'minecraft'];
+// id → [nombre, ancho, alto] por defecto al agregarlo
+const WIDGETS = {
+  general: {
+    cpu: ['CPU', 3, 4], gpu: ['GPU', 3, 4], ram: ['RAM', 3, 4], vram: ['VRAM', 3, 4],
+    net: ['Red', 6, 2], clock: ['Reloj', 3, 2],
+    home_clock: ['Hora, fecha y batería', 6, 3], weather: ['Clima', 6, 1], media: ['Música / video', 6, 4],
+    stats: ['Estadísticas (tira)', 12, 2],
+    shortcuts: ['Accesos directos', 12, 6], processes: ['Procesos', 12, 6],
+    claude: ['Uso de Claude', 12, 6], claude_5h: ['Claude · 5 horas', 6, 6], claude_week: ['Claude · semana', 6, 6],
+    discord: ['Discord', 12, 6], discord_call: ['Discord · llamada', 6, 2],
+  },
+  race: {
+    shift_lights: ['Luces de cambio', 12, 1], rpm_bar: ['Barra de RPM', 12, 1], gear: ['Marcha', 4, 3],
+    speed: ['Velocidad', 3, 1], rpm: ['RPM', 3, 1], water: ['Temp. agua', 3, 2], oil: ['Temp. aceite', 3, 2],
+    fuel: ['Combustible', 3, 2], delta: ['Delta', 3, 2], lap: ['Vuelta actual', 3, 1],
+    best: ['Mejor vuelta', 3, 1], pos: ['Posición', 2, 1],
+  },
+  minecraft: {
+    skin: ['Skin', 2, 4], coords: ['Coordenadas', 4, 3], place: ['Dimensión y bioma', 4, 1],
+    hearts: ['Vida', 6, 1], hunger: ['Hambre', 6, 1], air: ['Oxígeno', 6, 1],
+    armor_pts: ['Armadura (puntos)', 6, 1], xp: ['Nivel', 4, 1], fps: ['FPS', 2, 1],
+    armor: ['Armadura (durabilidad)', 6, 2], held: ['Mano', 2, 1], offhand: ['Mano secundaria', 2, 1],
+    effects: ['Efectos de poción', 3, 2],
+    time: ['Hora del juego y clima', 3, 2], saturation: ['Saturación', 2, 2], light: ['Luz (spawn de mobs)', 2, 2],
+    speed: ['Velocidad', 2, 2], death: ['Última muerte', 4, 1],
+  },
+};
+
+let layouts = null, defaults = null, screen = 'desktop';
+const widgetsFor = (id) => WIDGETS[id in GAME ? id : 'general'];
+const pageName = (id) => layouts.pages.find((p) => p.id === id)?.name ?? id;
+
+// ---------- estado en vivo ----------
+const gb = (b) => (b / 1024 ** 3).toFixed(1);
+const rate = (b) => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB/s' : (b / 1024).toFixed(0) + ' KB/s';
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  // El agente solo mide la PC si alguien lo pide (los números de arriba).
+  const watch = () => ws.readyState === 1 && ws.send('{"t":"watch","what":["pc"]}');
+  let timer = null;
+  ws.onopen = () => {
+    $('status').textContent = 'Conectado'; $('status').className = 'pill on';
+    watch(); timer = setInterval(watch, 2000);
+  };
+  ws.onclose = () => {
+    clearInterval(timer);
+    $('status').textContent = 'Desconectado'; $('status').className = 'pill';
+    setTimeout(connect, 1000);
+  };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'mode') {
+      $('mode').textContent = m.mode;
+      // Abrir el editor en la pantalla del juego que se está jugando.
+      const s = m.mode === 'iracing' || m.mode === 'r3e' ? 'race' : m.mode;
+      if (layouts?.screens[s] && s in GAME && !dirtyOnce) select(s);
+    }
+    // Cambiado desde el celular (o al conectar): mostrarlo.
+    if (m.t === 'theme') { theme = { theme: m.theme, light: m.light, accent: m.accent }; renderThemes(); }
+    if (m.t === 'pc') {
+      $('cpu').textContent = m.cpu.toFixed(0) + '%';
+      $('gpu').textContent = m.gpu == null ? '–' : m.gpu.toFixed(0) + '%';
+      $('ram').textContent = gb(m.ram_used) + '/' + gb(m.ram_total) + ' GB';
+      $('net').textContent = '↓' + rate(m.net_rx) + ' ↑' + rate(m.net_tx);
+    }
+  };
+}
+
+// ---------- editor ----------
+let dirtyOnce = false;
+const cur = () => (layouts.screens[screen] ??= { cols: 12, rows: 6, widgets: [] });
+
+function select(s) {
+  screen = s;
+  renderPages();
+  render();
+}
+
+// ---------- pantallas (orden, nombre, visibles) ----------
+function renderPages() {
+  const tabs = $('tabs');
+  for (const b of [...tabs.querySelectorAll('button')]) b.remove();
+  for (const p of layouts.pages) {
+    const b = document.createElement('button');
+    b.textContent = p.name; b.dataset.s = p.id;
+    b.className = (p.id === screen ? 'sel' : '') + (p.hidden ? ' hid' : '');
+    b.onclick = () => select(p.id);
+    tabs.insertBefore(b, $('saved'));
+  }
+  const box = $('pages');
+  box.innerHTML = '';
+  layouts.pages.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'pg' + (p.hidden ? ' off' : '');
+    const game = p.id in GAME;
+    row.innerHTML = `<input type="text" maxlength="24">
+      ${game ? `<span class="tag" title="Aparece sola cuando abrís el juego">🎮</span>` : ''}
+      <button class="ic" data-a="up" title="Subir">▲</button>
+      <button class="ic" data-a="down" title="Bajar">▼</button>
+      <button class="ic" data-a="eye" title="${p.hidden ? 'Mostrar' : 'Ocultar'}">${p.hidden ? '◌' : '●'}</button>
+      <button class="ic" data-a="del" title="Borrar">×</button>`;
+    const name = row.querySelector('input');
+    name.value = p.name;
+    name.title = game ? 'Solo aparece ' + GAME[p.id] + ' abierto' : '';
+    name.onfocus = () => { if (screen !== p.id) { screen = p.id; render(); markTabs(); } };
+    name.onchange = () => { p.name = name.value.trim() || p.name; pagesChanged(); };
+    const [up, down, eye, del] = row.querySelectorAll('.ic');
+    up.disabled = i === 0;
+    down.disabled = i === layouts.pages.length - 1;
+    del.disabled = game;
+    if (game) del.title = 'Las de juegos no se borran (se pueden ocultar)';
+    up.onclick = () => { layouts.pages.splice(i - 1, 0, layouts.pages.splice(i, 1)[0]); pagesChanged(); };
+    down.onclick = () => { layouts.pages.splice(i + 1, 0, layouts.pages.splice(i, 1)[0]); pagesChanged(); };
+    eye.onclick = () => {
+      p.hidden = !p.hidden;
+      if (layouts.pages.every((q) => q.hidden || q.id in GAME)) { p.hidden = false; return alert('Tiene que quedar al menos una pantalla visible.'); }
+      pagesChanged();
+    };
+    del.onclick = () => {
+      if (layouts.pages.filter((q) => !(q.id in GAME)).length <= 1) return alert('Tiene que quedar al menos una pantalla.');
+      if (!confirm(`¿Borrar la pantalla «${p.name}» con sus widgets?`)) return;
+      layouts.pages.splice(i, 1);
+      // Las de fábrica dejan la grilla guardada (si se vuelve a agregar con el mismo nombre no importa: id nuevo).
+      if (!DEFAULT_PAGES.includes(p.id)) delete layouts.screens[p.id];
+      if (screen === p.id) screen = layouts.pages[0].id;
+      pagesChanged();
+    };
+    box.appendChild(row);
+  });
+}
+function markTabs() {
+  for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('sel', b.dataset.s === screen);
+}
+function pagesChanged() { renderPages(); changed(); }
+$('addPage').onclick = () => {
+  const name = prompt('Nombre de la pantalla nueva:', 'Mi pantalla')?.trim();
+  if (!name) return;
+  if (layouts.pages.length >= 16) return alert('Máximo 16 pantallas.');
+  const id = 'p' + Math.random().toString(36).slice(2, 8);
+  layouts.pages.push({ id, name: name.slice(0, 24), hidden: false });
+  layouts.screens[id] = { cols: 12, rows: 6, widgets: [] };
+  screen = id;
+  pagesChanged();
+};
+
+function render() {
+  const L = cur();
+  $('cols').value = L.cols; $('rows').value = L.rows; $('aspect').value = layouts.aspect;
+  $('phone').style.aspectRatio = layouts.aspect;
+
+  // Líneas de la grilla
+  const svg = $('cells');
+  svg.setAttribute('viewBox', `0 0 ${L.cols} ${L.rows}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  let lines = '';
+  for (let c = 1; c < L.cols; c++) lines += `<line x1="${c}" y1="0" x2="${c}" y2="${L.rows}"/>`;
+  for (let r = 1; r < L.rows; r++) lines += `<line x1="0" y1="${r}" x2="${L.cols}" y2="${r}"/>`;
+  svg.innerHTML = `<g stroke="#1c1f26" stroke-width="0.03" vector-effect="non-scaling-stroke">${lines}</g>`;
+
+  const grid = $('grid');
+  grid.innerHTML = '';
+  L.widgets.forEach((w, i) => {
+    const el = document.createElement('div');
+    el.className = 'w';
+    place(el, w, L);
+    const name = widgetsFor(screen)[w.w]?.[0] ?? w.w;
+    el.innerHTML = `<div>${name}<span class="x" title="Sacar">×</span><span class="rz"></span></div>`;
+    el.querySelector('.x').onpointerdown = (e) => { e.stopPropagation(); L.widgets.splice(i, 1); changed(); };
+    el.querySelector('.rz').onpointerdown = (e) => drag(e, el, i, 'resize');
+    el.firstChild.onpointerdown = (e) => drag(e, el, i, 'move');
+    grid.appendChild(el);
+  });
+
+  // Paleta: los que no están puestos
+  const pal = $('palette');
+  pal.innerHTML = '';
+  const used = new Set(L.widgets.map((w) => w.w));
+  const free = Object.entries(widgetsFor(screen)).filter(([id]) => !used.has(id));
+  if (!free.length) pal.innerHTML = '<span class="none">Están todos puestos.</span>';
+  for (const [id, [name, cw, ch]] of free) {
+    const b = document.createElement('button');
+    b.className = 'btn'; b.textContent = '+ ' + name;
+    b.onclick = () => add(id, cw, ch);
+    pal.appendChild(b);
+  }
+}
+
+function place(el, w, L) {
+  el.style.left = (w.x / L.cols * 100) + '%';
+  el.style.top = (w.y / L.rows * 100) + '%';
+  el.style.width = (w.cw / L.cols * 100) + '%';
+  el.style.height = (w.ch / L.rows * 100) + '%';
+}
+
+const overlaps = (a, b) => a.x < b.x + b.cw && b.x < a.x + a.cw && a.y < b.y + b.ch && b.y < a.y + a.ch;
+const fits = (L, w, skip) => w.x >= 0 && w.y >= 0 && w.x + w.cw <= L.cols && w.y + w.ch <= L.rows
+  && L.widgets.every((o, k) => k === skip || !overlaps(o, w));
+
+function add(id, cw, ch) {
+  const L = cur();
+  // Primer lugar libre; si no entra, se achica hasta 1×1.
+  for (let s = 0; ; s++) {
+    const w = { w: id, x: 0, y: 0, cw: Math.max(1, Math.min(cw, L.cols) - s), ch: Math.max(1, Math.min(ch, L.rows) - s) };
+    for (w.y = 0; w.y + w.ch <= L.rows; w.y++)
+      for (w.x = 0; w.x + w.cw <= L.cols; w.x++)
+        if (fits(L, w, -1)) { L.widgets.push(w); return changed(); }
+    if (w.cw === 1 && w.ch === 1) return alert('No hay lugar libre en la grilla.');
+  }
+}
+
+function drag(e, el, i, kind) {
+  e.preventDefault(); e.stopPropagation();
+  const L = cur(), w = L.widgets[i], orig = { ...w };
+  const rect = $('grid').getBoundingClientRect();
+  const cw = rect.width / L.cols, ch = rect.height / L.rows;
+  const sx = e.clientX, sy = e.clientY;
+  el.classList.add('drag');
+  el.setPointerCapture(e.pointerId);
+  const target = e.target;
+  let cand = { ...w };
+
+  const move = (ev) => {
+    const dx = Math.round((ev.clientX - sx) / cw), dy = Math.round((ev.clientY - sy) / ch);
+    cand = kind === 'move'
+      ? { ...orig, x: Math.min(Math.max(orig.x + dx, 0), L.cols - orig.cw), y: Math.min(Math.max(orig.y + dy, 0), L.rows - orig.ch) }
+      : { ...orig, cw: Math.min(Math.max(orig.cw + dx, 1), L.cols - orig.x), ch: Math.min(Math.max(orig.ch + dy, 1), L.rows - orig.y) };
+    place(el, cand, L);
+    el.classList.toggle('bad', !fits(L, cand, i));
+  };
+  const up = () => {
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.classList.remove('drag', 'bad');
+    if (fits(L, cand, i) && (cand.x !== orig.x || cand.y !== orig.y || cand.cw !== orig.cw || cand.ch !== orig.ch)) {
+      Object.assign(w, cand); changed();
+    } else place(el, orig, L);
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+}
+
+// ---------- guardar ----------
+let saveTimer = null;
+function changed() {
+  dirtyOnce = true;
+  render();
+  clearTimeout(saveTimer);
+  $('saved').textContent = 'Guardando…'; $('saved').className = 'live';
+  saveTimer = setTimeout(save, 250);
+}
+async function save() {
+  try {
+    const r = await fetch('/api/layouts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(layouts) });
+    if (!r.ok) throw new Error(await r.text());
+    $('saved').textContent = 'Guardado ✓';
+  } catch (err) {
+    $('saved').textContent = 'Error al guardar: ' + err.message; $('saved').className = 'live err';
+  }
+}
+
+$('cols').onchange = () => resize('cols', +$('cols').value, 4, 24);
+$('rows').onchange = () => resize('rows', +$('rows').value, 2, 12);
+$('aspect').onchange = () => { layouts.aspect = Math.min(Math.max(+$('aspect').value || 2.22, 1), 3); changed(); };
+function resize(key, v, min, max) {
+  const L = cur();
+  v = Math.min(Math.max(v || L[key], min), max);
+  // Los widgets que no entran se recortan; si quedan en 0, se sacan.
+  L[key] = v;
+  const dim = key === 'cols' ? ['x', 'cw'] : ['y', 'ch'];
+  L.widgets = L.widgets.filter((w) => w[dim[0]] < v).map((w) => ({ ...w, [dim[1]]: Math.min(w[dim[1]], v - w[dim[0]]) }));
+  changed();
+}
+$('reset').onclick = () => {
+  const def = defaults.screens[screen];
+  if (!confirm(def ? `¿Volver «${pageName(screen)}» al layout de fábrica?` : `¿Vaciar «${pageName(screen)}»?`)) return;
+  layouts.screens[screen] = def ? structuredClone(def) : { cols: cur().cols, rows: cur().rows, widgets: [] };
+  changed();
+};
+
+// ---------- vinculación ----------
+async function loadPair() {
+  const p = await fetch('/api/pair').then((r) => r.json()).catch(() => ({ enabled: false }));
+  if (!p.enabled) return;
+  $('pair').hidden = false;
+  $('qr').src = '/api/pair/qr.svg?' + Date.now();
+  $('hosts').textContent = p.hosts.length
+    ? 'IP de esta PC: ' + p.hosts.join(', ') + ' (puerto ' + p.port + ')'
+    : 'No encontré una red local: conectá la PC a la misma red que el celular.';
+}
+$('repair').onclick = async () => {
+  if (!confirm('Los celulares ya vinculados por Wi-Fi van a tener que escanear el QR de nuevo. ¿Seguir?')) return;
+  await fetch('/api/pair/reset', { method: 'POST' });
+  loadPair();
+};
+
+// ---------- diseño de la app ----------
+// Mismos temas que android/.../ui/Theme.kt (acá solo para mostrarlos; la app tiene los de verdad).
+const blobs = (base, list) => list.map(([x, y, r, c]) => `radial-gradient(circle at ${x}% ${y}%, ${c}d9, transparent ${r}%)`).join(',') + ',' + base;
+const carbon = (base, c) => `repeating-linear-gradient(45deg, ${c} 0 3px, transparent 3px 6px), ${base}`;
+const grid = (base) => `linear-gradient(#7c3aed22 1px, transparent 1px) 0 0/24px 24px, linear-gradient(90deg, #7c3aed1a 1px, transparent 1px) 0 0/24px 24px, ${base}`;
+const THEMES = [
+  { id: 'grafito', name: 'Grafito',
+    dark: { bg: '#0e0f12', card: '#181a20', border: 'transparent', text: '#f2f3f5', accent: '#4f8cff', r: 14 },
+    light: { bg: '#edeef2', card: '#ffffff', border: 'transparent', text: '#111318', accent: '#2f6feb', r: 14 } },
+  { id: 'glass', name: 'Liquid glass', glass: true,
+    dark: { bg: blobs('#0a0f24', [[12, 15, 45, '#4f46e5'], [92, 95, 50, '#0891b2'], [70, 5, 35, '#db2777'], [35, 100, 40, '#7c3aed']]),
+      card: 'rgba(255,255,255,.08)', border: 'rgba(255,255,255,.35)', text: '#ffffff', accent: '#7dd3fc', r: 24 },
+    light: { bg: blobs('#e8edf7', [[10, 10, 45, '#a5b4fc'], [95, 90, 45, '#99f6e4'], [75, 10, 35, '#f9a8d4'], [30, 95, 35, '#fde68a']]),
+      card: 'rgba(255,255,255,.42)', border: 'rgba(255,255,255,.7)', text: '#111827', accent: '#2563eb', r: 24 } },
+  { id: 'sunset', name: 'Atardecer', glass: true,
+    dark: { bg: blobs('#1a0b1f', [[5, 95, 50, '#f97316'], [55, 75, 40, '#db2777'], [95, 10, 45, '#6d28d9'], [30, 10, 30, '#f59e0b']]),
+      card: 'rgba(0,0,0,.18)', border: 'rgba(255,255,255,.35)', text: '#ffffff', accent: '#fdba74', r: 24 },
+    light: { bg: blobs('#fff1e8', [[5, 95, 50, '#fdba74'], [55, 75, 40, '#f9a8d4'], [95, 10, 45, '#c4b5fd'], [30, 10, 30, '#fde68a']]),
+      card: 'rgba(255,255,255,.4)', border: 'rgba(255,255,255,.7)', text: '#2a1630', accent: '#ea580c', r: 24 } },
+  { id: 'amoled', name: 'AMOLED',
+    dark: { bg: '#000', card: '#000', border: '#26282f', text: '#fff', accent: '#22d3ee', r: 12 },
+    light: { bg: '#fff', card: '#fff', border: '#e4e4e7', text: '#000', accent: '#0891b2', r: 12 } },
+  { id: 'neon', name: 'Neón', glow: true,
+    dark: { bg: grid('#06060b'), card: '#0b0b14', border: null, text: '#f5f3ff', accent: '#00f0ff', r: 10 },
+    light: { bg: grid('#f7f5ff'), card: '#ffffff', border: null, text: '#1e1b4b', accent: '#00a3c4', r: 10 } },
+  { id: 'carbon', name: 'Carbono', stripe: true,
+    dark: { bg: carbon('#0b0b0c', '#ffffff08'), card: '#141416', border: '#2a2a2e', text: '#f4f4f5', accent: '#e10600', r: 6 },
+    light: { bg: carbon('#e9e9eb', '#0000000b'), card: '#ffffff', border: '#d4d4d8', text: '#18181b', accent: '#e10600', r: 6 } },
+  { id: 'nord', name: 'Nórdico',
+    dark: { bg: '#2e3440', card: '#3b4252', border: 'transparent', text: '#eceff4', accent: '#88c0d0', r: 16 },
+    light: { bg: '#e5e9f0', card: '#f4f6f9', border: 'transparent', text: '#2e3440', accent: '#5e81ac', r: 16 } },
+];
+const ACCENTS = [null, '#4F8CFF', '#22D3EE', '#3DDC84', '#A78BFA', '#F472B6', '#FB923C', '#FACC15', '#FF4D4D'];
+let theme = { theme: 'grafito', light: false, accent: null };
+
+function variant(t, light) {
+  const v = light ? t.light : t.dark;
+  return { ...v, glass: t.glass, glow: t.glow, stripe: t.stripe };
+}
+function cardCss(v, accent) {
+  return `background:${v.card};border:1px solid ${v.border ?? accent};border-radius:${v.r * 0.45}px;`
+    + (v.glass ? 'backdrop-filter:blur(6px);' : '') + (v.glow ? `box-shadow:0 0 8px ${accent}88;` : '')
+    + (v.stripe ? `border-top:2px solid ${accent};` : '');
+}
+function renderThemes() {
+  const box = $('themes');
+  box.innerHTML = '';
+  for (const t of THEMES) {
+    const v = variant(t, theme.light);
+    const acc = theme.accent ?? v.accent;
+    const b = document.createElement('button');
+    b.className = 'theme' + (t.id === theme.theme ? ' sel' : '');
+    b.innerHTML = `<div class="pv" style="background:${v.bg}">
+      <i style="left:6%;top:12%;width:50%;height:76%;${cardCss(v, acc)}"></i>
+      <i style="left:61%;top:12%;width:33%;height:34%;${cardCss(v, acc)}"></i>
+      <i style="left:61%;top:54%;width:33%;height:34%;${cardCss(v, acc)}"></i>
+      <i style="left:13%;top:34%;width:26%;height:12%;background:${v.text};border-radius:2px"></i>
+      <i style="left:13%;top:62%;width:34%;height:7%;background:${acc};border-radius:4px"></i></div>${t.name}`;
+    b.onclick = () => setTheme({ ...theme, theme: t.id });
+    box.appendChild(b);
+  }
+  $('light').checked = theme.light;
+  const cur = variant(THEMES.find((t) => t.id === theme.theme) ?? THEMES[0], theme.light);
+  const acc = $('accents');
+  acc.innerHTML = '';
+  for (const a of ACCENTS) {
+    const b = document.createElement('button');
+    b.style.background = a ?? `conic-gradient(${cur.accent}, ${cur.accent}55, ${cur.accent})`;
+    b.title = a ? a : 'El del tema';
+    if (!a) b.textContent = 'A';
+    if ((a ?? null) === (theme.accent ?? null)) b.className = 'sel';
+    b.onclick = () => setTheme({ ...theme, accent: a });
+    acc.appendChild(b);
+  }
+  // El editor de la grilla muestra el tema elegido.
+  const ph = $('phone').style, a2 = theme.accent ?? cur.accent;
+  ph.setProperty('--pbg', cur.bg);
+  ph.setProperty('--pcard', cur.card);
+  ph.setProperty('--pborder', cur.border === 'transparent' ? 'rgba(127,127,127,.15)' : (cur.border ?? a2));
+  ph.setProperty('--ptext', cur.text);
+  ph.setProperty('--pradius', cur.r * 0.6 + 'px');
+  ph.setProperty('--pblur', cur.glass ? 'blur(10px)' : 'none');
+  ph.setProperty('--pglow', cur.glow ? `0 0 10px ${a2}88` : 'none');
+}
+async function setTheme(t) {
+  theme = t;
+  renderThemes();
+  const r = await fetch('/api/theme', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(t) });
+  if (!r.ok) alert('No se pudo cambiar el tema: ' + await r.text());
+}
+$('light').onchange = () => setTheme({ ...theme, light: $('light').checked });
+
+// ---------- accesos directos ----------
+let shortcuts = [], installed = null;
+const KIND_NAME = { app: 'Programa', cmd: 'Programa', steam: 'Steam', url: 'Web', builtin: 'Acción' };
+const BUILTINS = [
+  { name: 'Silenciar / activar sonido', target: 'mute', icon: '🔇' },
+  { name: 'Apagar pantalla', target: 'monitor_off', icon: '🌙' },
+  { name: 'Bloquear la PC', target: 'lock', icon: '🔒' },
+];
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+async function loadShortcuts() {
+  shortcuts = await fetch('/api/shortcuts').then((r) => r.json()).catch(() => []);
+  renderShortcuts();
+}
+function renderShortcuts() {
+  const box = $('scList');
+  box.innerHTML = shortcuts.length ? '' : '<p class="hint" style="margin:0 0 6px">Todavía no hay accesos.</p>';
+  shortcuts.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'sc';
+    row.title = s.target;
+    row.innerHTML = `<label class="dot" style="background:${s.color};cursor:pointer" title="Cambiar color">${esc(s.icon || s.name.slice(0, 1).toUpperCase())}
+        <input type="color" value="${s.color}" hidden></label>
+      <span class="nm">${esc(s.name)}<br><span class="kd">${KIND_NAME[s.kind]}</span></span>
+      <span class="pg" style="border:0;padding:0;background:none">
+        <button class="ic" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button>
+        <button class="ic" title="Bajar" ${i === shortcuts.length - 1 ? 'disabled' : ''}>▼</button>
+        <button class="ic" title="Sacar">×</button></span>`;
+    const [up, down, del] = row.querySelectorAll('.ic');
+    row.querySelector('input').onchange = (e) => { s.color = e.target.value; saveShortcuts(); };
+    up.onclick = () => { shortcuts.splice(i - 1, 0, shortcuts.splice(i, 1)[0]); saveShortcuts(); };
+    down.onclick = () => { shortcuts.splice(i + 1, 0, shortcuts.splice(i, 1)[0]); saveShortcuts(); };
+    del.onclick = () => { shortcuts.splice(i, 1); saveShortcuts(); };
+    box.appendChild(row);
+  });
+}
+async function saveShortcuts() {
+  renderShortcuts();
+  const r = await fetch('/api/shortcuts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(shortcuts) });
+  if (!r.ok) { alert('No se pudo guardar: ' + await r.text()); loadShortcuts(); }
+}
+
+// Opciones del buscador según el tipo (las apps y juegos se buscan una sola vez, tarda un poco).
+async function scKindChanged() {
+  const kind = $('scKind').value, list = kind === 'app' || kind === 'steam' || kind === 'builtin';
+  $('scPick').hidden = !list;
+  $('scTarget').hidden = list;
+  $('scTarget').placeholder = kind === 'url' ? 'https://…' : 'C:\\Juegos\\juego.exe, calc.exe, ms-settings:…';
+  $('scPick').value = '';
+  const dl = $('scOptions');
+  dl.innerHTML = '';
+  if (!list) return;
+  if (kind === 'builtin') {
+    $('scPick').placeholder = 'Elegí la acción…';
+    for (const b of BUILTINS) { const o = document.createElement('option'); o.value = b.name; dl.appendChild(o); }
+    return;
+  }
+  if (!installed) {
+    $('scPick').placeholder = 'Buscando programas…';
+    installed = await fetch('/api/apps').then((r) => r.json()).catch(() => ({ apps: [], steam: [] }));
+  }
+  const items = kind === 'app' ? installed.apps : installed.steam;
+  $('scPick').placeholder = items.length ? `Buscar entre ${items.length}…` : (kind === 'steam' ? 'No encontré juegos de Steam' : 'No encontré programas');
+  for (const it of items) {
+    const o = document.createElement('option');
+    o.value = it.name;
+    dl.appendChild(o);
+  }
+}
+$('scKind').onchange = scKindChanged;
+$('scPick').oninput = () => { if (!$('scName').dataset.touched) $('scName').value = $('scPick').value.slice(0, 40); };
+$('scTarget').oninput = () => {
+  if ($('scName').dataset.touched || $('scKind').value !== 'url') return;
+  try { $('scName').value = new URL($('scTarget').value).hostname.replace(/^www\./, '').slice(0, 40); } catch {}
+};
+$('scName').oninput = () => { $('scName').dataset.touched = $('scName').value ? '1' : ''; };
+$('scAddBtn').onclick = () => {
+  const kind = $('scKind').value;
+  let target, realKind = kind, icon = $('scIcon').value.trim();
+  if (kind === 'builtin') {
+    const b = BUILTINS.find((x) => x.name === $('scPick').value);
+    if (!b) return alert('Elegí una acción de la lista.');
+    target = b.target;
+    icon ||= b.icon;
+  } else if (kind === 'app' || kind === 'steam') {
+    const name = $('scPick').value;
+    const it = (kind === 'app' ? installed?.apps : installed?.steam)?.find((x) => x.name === name);
+    if (!it) return alert('Elegí uno de la lista.');
+    target = kind === 'app' ? it.path : String(it.appid);
+  } else {
+    target = $('scTarget').value.trim().replace(/^"|"$/g, '');
+    if (kind === 'url' && !/^https?:\/\//i.test(target)) target = 'https://' + target;
+    // Ruta completa = archivo/carpeta; si no, se abre como en Win+R (calc.exe, ms-settings:, spotify:…).
+    if (kind === 'path') realKind = /^[a-z]:\\|^\\\\/i.test(target) ? 'app' : 'cmd';
+  }
+  const name = $('scName').value.trim();
+  if (!target || !name) return alert('Falta el nombre o el destino.');
+  if (shortcuts.length >= 48) return alert('Máximo 48 accesos.');
+  shortcuts.push({
+    id: Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, '') || 'x' + Date.now(),
+    name: name.slice(0, 40), kind: realKind, target, color: $('scColor').value, ...(icon ? { icon } : {}),
+  });
+  $('scPick').value = $('scTarget').value = $('scName').value = $('scIcon').value = '';
+  $('scName').dataset.touched = '';
+  saveShortcuts();
+};
+// La lista de programas se busca recién cuando se va a usar.
+$('scPick').onfocus = () => { if (!installed) scKindChanged(); };
+
+// ---------- configuración ----------
+async function loadSettings() {
+  const s = await fetch('/api/settings').then((r) => r.json()).catch(() => null);
+  if (s) $('autostart').checked = s.autostart;
+}
+$('autostart').onchange = async () => {
+  const want = $('autostart').checked;
+  const r = await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ autostart: want }) });
+  if (!r.ok) alert('No se pudo cambiar: ' + await r.text());
+  loadSettings();
+};
+// ---------- Discord ----------
+const DC_STATUS = {
+  ready: 'Conectado', connecting: 'Conectando…', authorize: 'Esperando que aceptes en la ventana de Discord',
+  not_running: 'Discord no está abierto', no_config: 'Sin configurar', error: 'Error', idle: 'Se conecta cuando el celular muestra Discord',
+};
+async function loadDiscord() {
+  const d = await fetch('/api/discord').then((r) => r.json()).catch(() => null);
+  if (!d) return;
+  if (document.activeElement !== $('dcId')) $('dcId').value = d.client_id || '';
+  $('dcSecret').placeholder = d.has_secret ? 'Client secret (guardado; dejalo vacío para no cambiarlo)' : 'Client secret';
+  const st = d.status ? (DC_STATUS[d.status] ?? d.status) : DC_STATUS.idle;
+  $('dcStatus').textContent = st + (d.status === 'ready' && d.user ? ` como ${d.user}` : '') + (d.msg && d.status !== 'ready' ? ` · ${d.msg}` : '');
+}
+$('dcSave').onclick = async () => {
+  const r = await fetch('/api/discord', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_id: $('dcId').value.trim(), client_secret: $('dcSecret').value.trim() }) });
+  if (!r.ok) return alert('No se pudo guardar: ' + await r.text());
+  $('dcSecret').value = '';
+  loadDiscord();
+};
+$('dcReset').onclick = async () => {
+  if (!confirm('¿Olvidar el permiso de Discord? La próxima vez que el celular muestre Discord, Discord te lo va a pedir de nuevo.')) return;
+  await fetch('/api/discord', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reset: true }) });
+  loadDiscord();
+};
+setInterval(loadDiscord, 3000);
+
+// Puede cambiar desde el menú del ícono de la bandeja.
+window.addEventListener('focus', loadSettings);
+
+(async () => {
+  loadPair();
+  loadSettings();
+  loadDiscord();
+  fetch('/api/theme').then((r) => r.json()).then((t) => { theme = t; renderThemes(); }).catch(() => renderThemes());
+  [layouts, defaults] = await Promise.all([
+    fetch('/api/layouts').then((r) => r.json()),
+    fetch('/api/layouts/default').then((r) => r.json()),
+  ]);
+  if (!Array.isArray(layouts.pages)) layouts.pages = structuredClone(defaults.pages);
+  for (const p of layouts.pages) layouts.screens[p.id] ??= structuredClone(defaults.screens[p.id] ?? { cols: 12, rows: 6, widgets: [] });
+  select(layouts.pages.find((p) => !p.hidden)?.id ?? layouts.pages[0].id);
+  connect();
+  loadShortcuts();
+})();
+</script>
+</body>
+</html>

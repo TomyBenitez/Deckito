@@ -1,0 +1,23 @@
+// Recursos del .exe: el ícono (id 1, lo usa también la bandeja del sistema) y la versión.
+1 ICON "deckito.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040a04b0"
+    BEGIN
+      VALUE "FileDescription", "Deckito"
+      VALUE "ProductName", "Deckito"
+      VALUE "FileVersion", "0.1.0"
+      VALUE "ProductVersion", "0.1.0"
+      VALUE "OriginalFilename", "deckito.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x040a, 1200
+  END
+END

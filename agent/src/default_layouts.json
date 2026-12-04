@@ -1,0 +1,82 @@
+{
+  "version": 2,
+  "aspect": 2.22,
+  "pages": [
+    {"id": "desktop",   "name": "Inicio"},
+    {"id": "shortcuts", "name": "Accesos"},
+    {"id": "processes", "name": "Procesos"},
+    {"id": "claude",    "name": "Claude"},
+    {"id": "discord",   "name": "Discord"},
+    {"id": "race",      "name": "Carreras"},
+    {"id": "minecraft", "name": "Minecraft"}
+  ],
+  "screens": {
+    "shortcuts": {
+      "cols": 12, "rows": 6,
+      "widgets": [
+        {"w": "shortcuts", "x": 0, "y": 0, "cw": 12, "ch": 6}
+      ]
+    },
+    "processes": {
+      "cols": 12, "rows": 6,
+      "widgets": [
+        {"w": "processes", "x": 0, "y": 0, "cw": 12, "ch": 6}
+      ]
+    },
+    "claude": {
+      "cols": 12, "rows": 6,
+      "widgets": [
+        {"w": "claude", "x": 0, "y": 0, "cw": 12, "ch": 6}
+      ]
+    },
+    "discord": {
+      "cols": 12, "rows": 6,
+      "widgets": [
+        {"w": "discord", "x": 0, "y": 0, "cw": 12, "ch": 6}
+      ]
+    },
+    "desktop": {
+      "cols": 12, "rows": 6,
+      "widgets": [
+        {"w": "home_clock", "x": 0, "y": 0, "cw": 6, "ch": 3},
+        {"w": "weather",    "x": 0, "y": 3, "cw": 6, "ch": 1},
+        {"w": "media",      "x": 6, "y": 0, "cw": 6, "ch": 4},
+        {"w": "stats",      "x": 0, "y": 4, "cw": 12, "ch": 2}
+      ]
+    },
+    "race": {
+      "cols": 12, "rows": 6,
+      "widgets": [
+        {"w": "shift_lights", "x": 0, "y": 0, "cw": 12, "ch": 1},
+        {"w": "water", "x": 0, "y": 1, "cw": 3, "ch": 2},
+        {"w": "oil",   "x": 0, "y": 3, "cw": 3, "ch": 2},
+        {"w": "pos",   "x": 0, "y": 5, "cw": 3, "ch": 1},
+        {"w": "gear",  "x": 3, "y": 1, "cw": 6, "ch": 3},
+        {"w": "speed", "x": 3, "y": 4, "cw": 3, "ch": 1},
+        {"w": "rpm",   "x": 6, "y": 4, "cw": 3, "ch": 1},
+        {"w": "lap",   "x": 3, "y": 5, "cw": 3, "ch": 1},
+        {"w": "best",  "x": 6, "y": 5, "cw": 3, "ch": 1},
+        {"w": "fuel",  "x": 9, "y": 1, "cw": 3, "ch": 2},
+        {"w": "delta", "x": 9, "y": 3, "cw": 3, "ch": 3}
+      ]
+    },
+    "minecraft": {
+      "cols": 12, "rows": 6,
+      "widgets": [
+        {"w": "skin",      "x": 0,  "y": 0, "cw": 2, "ch": 5},
+        {"w": "fps",       "x": 0,  "y": 5, "cw": 2, "ch": 1},
+        {"w": "coords",    "x": 2,  "y": 0, "cw": 4, "ch": 3},
+        {"w": "place",     "x": 2,  "y": 3, "cw": 4, "ch": 1},
+        {"w": "xp",        "x": 2,  "y": 4, "cw": 4, "ch": 1},
+        {"w": "held",      "x": 2,  "y": 5, "cw": 2, "ch": 1},
+        {"w": "offhand",   "x": 4,  "y": 5, "cw": 2, "ch": 1},
+        {"w": "hearts",    "x": 6,  "y": 0, "cw": 6, "ch": 1},
+        {"w": "armor_pts", "x": 6,  "y": 1, "cw": 6, "ch": 1},
+        {"w": "hunger",    "x": 6,  "y": 2, "cw": 6, "ch": 1},
+        {"w": "air",       "x": 6,  "y": 3, "cw": 6, "ch": 1},
+        {"w": "armor",     "x": 6,  "y": 4, "cw": 4, "ch": 2},
+        {"w": "effects",   "x": 10, "y": 4, "cw": 2, "ch": 2}
+      ]
+    }
+  }
+}

@@ -1,0 +1,61 @@
+[package]
+name = "deckito"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "macros", "time", "sync", "net", "signal"] }
+axum = { version = "0.8", features = ["ws"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system", "network"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Vinculación por Wi-Fi: TLS con certificado propio (fijado en la app) + token.
+# Backend `ring` y no `aws-lc-rs`: este último necesita CMake y NASM para compilar en Windows.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+ring = "0.17"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+# Carátula del tema que suena (ya viene en el árbol por tungstenite: no suma otra copia).
+base64 = "0.22"
+
+# Misma versión que ya trae sysinfo: no suma otra copia.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Wdk_Graphics_Direct3D",
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",        # memoria compartida de iRacing/RaceRoom
+    "Win32_System_Threading",
+    "Win32_System_Console",
+    "Win32_System_Registry",
+    "Win32_System_Shutdown",      # LockWorkStation (acceso "Bloquear")
+    "Graphics_Imaging",           # íconos BMP → PNG (solo en el proceso --icons)
+    "Win32_Storage_FileSystem",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+    "Win32_Graphics_Gdi", # solo por el tipo WNDCLASSW (no carga gdi32)
+    # Lo que suena en la PC (media.rs): controles de medios de Windows + volumen general.
+    "Foundation",
+    "Media_Control",
+    "Storage_Streams",
+    # Íconos de los accesos directos (miniatura de Windows de un archivo/carpeta).
+    "Storage",
+    "Storage_FileProperties",
+    "Storage_Search",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+] }
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
