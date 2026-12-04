@@ -62,6 +62,10 @@ data class RaceData(
     val rpm: Float,
     val rpmMax: Float,
     val shiftRpm: Float,
+    /** Luces de cambio del auto (iRacing, por marcha): primera luz, todas prendidas, parpadeo. */
+    val slFirst: Float? = null,
+    val slLast: Float? = null,
+    val slBlink: Float? = null,
     val speed: Float,
     val water: Float?,
     val oil: Float?,
@@ -71,7 +75,31 @@ data class RaceData(
     val lap: String?,
     val best: String?,
     val pos: Int?,
+    /** Incidentes propios y límite (null = sin límite). Solo iRacing. */
+    val inc: Int? = null,
+    val incLimit: Int? = null,
+    /** Pedales 0–100 y ABS actuando. */
+    val thr: Int? = null,
+    val brk: Int? = null,
+    val abs: Boolean = false,
+    /** Autos al costado: 0 apagado, 1 libre, 2 izq., 3 der., 4 ambos, 5 dos izq., 6 dos der. */
+    val lr: Int? = null,
+    val ahead: RelCar? = null,
+    val behind: RelCar? = null,
 )
+
+/** Auto más cercano en la pista: segundos, nombre, número, posición y vueltas de diferencia (+1 = te lleva una). */
+data class RelCar(val gap: Float, val name: String, val num: String, val pos: Int?, val laps: Int)
+
+private fun parseRel(o: JSONObject?): RelCar? = o?.let {
+    RelCar(
+        gap = it.f("gap") ?: return null,
+        name = it.optString("name"),
+        num = it.optString("num"),
+        pos = it.i("pos"),
+        laps = it.optInt("laps"),
+    )
+}
 
 /**
  * Ítem de Minecraft. `name` = como lo muestra el juego (traducido); `tex` = id de su ícono
@@ -375,6 +403,9 @@ fun parseRace(o: JSONObject) = RaceData(
     rpm = o.f("rpm") ?: 0f,
     rpmMax = o.f("rpm_max") ?: 8000f,
     shiftRpm = o.f("shift_rpm") ?: (o.f("rpm_max") ?: 8000f) * 0.95f,
+    slFirst = o.f("sl_first")?.takeIf { it > 0f },
+    slLast = o.f("sl_last")?.takeIf { it > 0f },
+    slBlink = o.f("sl_blink")?.takeIf { it > 0f },
     speed = o.f("speed") ?: 0f,
     water = o.f("water"),
     oil = o.f("oil"),
@@ -384,6 +415,14 @@ fun parseRace(o: JSONObject) = RaceData(
     lap = o.s("lap"),
     best = o.s("best"),
     pos = o.i("pos"),
+    inc = o.i("inc"),
+    incLimit = o.i("inc_limit"),
+    thr = o.i("thr"),
+    brk = o.i("brk"),
+    abs = o.optBoolean("abs"),
+    lr = o.i("lr"),
+    ahead = parseRel(o.optJSONObject("ahead")),
+    behind = parseRel(o.optJSONObject("behind")),
 )
 
 private fun parseEffect(o: JSONObject) = Effect(

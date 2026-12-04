@@ -1,5 +1,5 @@
-//! Batería de mouse y teclados con receptor 2.4 GHz, que Windows no conoce: cada familia de chips
-//! la da por un canal HID propio del fabricante. Se habla con la colección HID "vendor" del
+//! Batería de mouse, teclados y auriculares con receptor 2.4 GHz, que Windows no conoce: cada
+//! familia la da por un canal HID propio del fabricante. Se habla con la colección HID "vendor" del
 //! receptor (sin drivers ni permisos especiales) y **solo se mandan pedidos de lectura**.
 //!
 //! Familias (la misma familia la usan muchas marcas):
@@ -10,8 +10,17 @@
 //! - **Aula, 20 bytes** (teclados: Redragon Eisa Pro, Aula F99, RK R75, MCHOSE…): página FF02/FF04
 //!   uso 0002, report 0x13, comando 0x4A; byte 19 = suma de los anteriores. Respuesta: byte 5 = %,
 //!   byte 6 >> 4 = cargando. (ferloom/Wireless-Device-Battery-Monitor, `aula.rs`.)
+//! - **Logitech HID++ 2.0** (receptores Lightspeed/Unifying/Bolt y equipos por cable): página FF00
+//!   uso 0002, report largo 0x11 `[11, equipo, feature, función<<4 | sw, …]`. Root (feature 0)
+//!   función 0 = índice de una feature por su número. Batería: 0x1004 (unificada, función 1),
+//!   0x1000 (estado, %), 0x1001 (voltaje en mV → % aproximado). Nombre y tipo: 0x0005.
+//!   (Mismo protocolo que Solaar / libratbag.) Equipo 1–6 detrás de un receptor, 0xFF por cable.
+//! - **Corsair VOID / HS** (auriculares): página FFC5 uso 0001, se manda `C9 64` y contesta el
+//!   report 0x64: byte 2 = % (bit 7 = batería baja), byte 4 = estado (1–2 normal, 3 cargando,
+//!   0/4 apagado). (HeadsetControl, `corsair_void.c`.)
 //!
 //! Probado en la PC de Tomás: K1NG Pro (3554:F5D5) 80 %, Eisa Pro (3554:FA09) 95 %.
+//! Logitech y Corsair: sin probar con el equipo real (marcos verificados contra las fuentes).
 //! Un mouse quieto se duerme y no contesta: se muestra el último valor conocido (hasta 2 h).
 
 use std::collections::HashMap;
@@ -31,19 +40,67 @@ pub struct Reading {
 const COMPX_VIDS: &[u16] = &[0x3554, 0x373B, 0x260D, 0x33E4, 0x37B0];
 /// Receptores de teclado con el protocolo Aula (algunos tienen VID de Compx).
 const AULA: &[(u16, u16)] = &[(0x3554, 0xFA09), (0x3554, 0xFB40), (0x41E4, 0x2001), (0x41E4, 0x2004), (0x258A, 0x01BB)];
+const LOGITECH: u16 = 0x046D;
+const CORSAIR: u16 = 0x1B1C;
+/// Auriculares Corsair con el protocolo VOID (además, cualquiera cuyo nombre diga "void").
+const CORSAIR_VOID: &[u16] = &[
+    0x1B27, 0x1B23, 0x1B2A, 0x0A14, 0x0A16, 0x0A17, 0x0A1A, 0x0A1C, 0x0A38, 0x0A4F, 0x0A51, 0x0A52, 0x0A55, 0x0A56,
+];
 
 /// No preguntar más seguido que esto (cada pedido despierta al dispositivo y gasta batería).
 const MIN_EVERY: Duration = Duration::from_secs(120);
-/// Último valor que contestó cada receptor: se muestra mientras duerme.
+/// Último valor que contestó cada dispositivo: se muestra mientras duerme.
 const KEEP: Duration = Duration::from_secs(2 * 3600);
 
-struct Known {
-    reading: Reading,
-    at: Instant,
-    asked: Instant,
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Family {
+    Compx,
+    Aula,
+    Logitech,
+    Corsair,
 }
 
-static CACHE: Mutex<Option<HashMap<String, Known>>> = Mutex::new(None);
+/// Lo que contestó un dispositivo.
+#[derive(Debug, PartialEq)]
+pub enum Got {
+    Level(u8, bool),
+    /// El receptor contestó pero el dispositivo no (dormido).
+    Asleep,
+    /// Apagado o desconectado: no se muestra.
+    Off,
+    /// Nada (no se sabe): queda el último valor.
+    Nothing,
+}
+
+/// Respuesta de un dispositivo detrás de un receptor (`sub` = número de equipo).
+pub struct Answer {
+    sub: u8,
+    name: Option<String>,
+    kind: Option<&'static str>,
+    got: Got,
+}
+
+impl Answer {
+    fn one(got: Got) -> Vec<Answer> {
+        vec![Answer { sub: 0, name: None, kind: None, got }]
+    }
+}
+
+struct Known {
+    name: Option<String>,
+    kind: &'static str,
+    level: Option<u8>,
+    charging: bool,
+    at: Instant,
+}
+
+#[derive(Default)]
+struct Cache {
+    known: HashMap<String, Known>,
+    asked: HashMap<String, Instant>,
+}
+
+static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
 fn compx_req(cmd: u8) -> [u8; 17] {
     let mut q = [0u8; 17];
@@ -80,69 +137,214 @@ fn aula_parse(r: &[u8]) -> Option<(u8, bool)> {
     (1..=100).contains(&r[5]).then_some((r[5], r[6] >> 4 == 1))
 }
 
-/// Todos los receptores conocidos: (clave, lectura). Bloquea hasta unos segundos.
-pub fn scan() -> Vec<Reading> {
-    let devices = imp::list();
-    let mut cache = CACHE.lock().unwrap();
-    let cache = cache.get_or_insert_with(HashMap::new);
-    let mut out = Vec::new();
-    let mut counts: HashMap<&'static str, usize> = HashMap::new();
-    for d in devices {
-        let (family, kind) = if d.out_len == 17 && COMPX_VIDS.contains(&d.vid) && !AULA.contains(&(d.vid, d.pid)) {
-            ("compx", "mouse")
-        } else if d.out_len == 20 && AULA.contains(&(d.vid, d.pid)) {
-            ("aula", "keyboard")
-        } else {
-            continue;
-        };
-        let key = format!("{:04x}:{:04x}", d.vid, d.pid);
-        let n = counts.entry(kind).or_default();
-        *n += 1;
-        let base = if kind == "mouse" { "Mouse inalámbrico" } else { "Teclado inalámbrico" };
-        let name = if *n > 1 { format!("{base} {n}") } else { base.to_string() };
+/// Pedido HID++ 2.0 largo.
+const LOGI_SW: u8 = 0x0D;
 
-        let fresh = cache.get(&key).is_some_and(|k| k.asked.elapsed() < MIN_EVERY);
-        let mut asleep = false;
-        if !fresh {
-            let got = match family {
-                "compx" => imp::query_compx(&d.path),
-                _ => imp::query_aula(&d.path).ok_or(false),
-            };
-            let now = Instant::now();
-            match got {
-                Ok((level, charging)) => {
-                    let reading = Reading { name: name.clone(), level: Some(level), charging, kind };
-                    cache.insert(key.clone(), Known { reading, at: now, asked: now });
-                }
-                Err(receiver_ok) => {
-                    if let Some(k) = cache.get_mut(&key) {
-                        k.asked = now;
-                    } else {
-                        // Nunca contestó: si el receptor sí, el mouse está dormido (se muestra sin %).
-                        asleep = receiver_ok;
-                    }
-                }
-            }
-        }
-        if let Some(k) = cache.get(&key).filter(|k| k.at.elapsed() < KEEP) {
-            out.push(Reading { name, ..k.reading.clone() });
-        } else if asleep {
-            out.push(Reading { name, level: None, charging: false, kind });
+fn logi_req(idx: u8, feat: u8, func: u8, params: &[u8]) -> [u8; 20] {
+    let mut q = [0u8; 20];
+    q[0] = 0x11;
+    q[1] = idx;
+    q[2] = feat;
+    q[3] = (func << 4) | LOGI_SW;
+    let n = params.len().min(16);
+    q[4..4 + n].copy_from_slice(&params[..n]);
+    q
+}
+
+/// Respuesta (o error 0xFF) a un pedido `q`.
+fn logi_answers(q: &[u8; 20], r: &[u8]) -> bool {
+    r.len() >= 7 && r[0] == 0x11 && r[1] == q[1] && ((r[2] == q[2] && r[3] == q[3]) || (r[2] == 0xFF && r[3] == q[2] && r[4] == q[3]))
+}
+
+/// % aproximado por el voltaje (feature 0x1001). Pila AA (< 2,5 V) o batería de litio.
+fn volt_pct(mv: u16) -> u8 {
+    const AA: &[(u16, u8)] = &[(1500, 100), (1400, 80), (1300, 55), (1200, 30), (1100, 10), (1000, 0)];
+    const LIPO: &[(u16, u8)] = &[
+        (4186, 100), (4067, 90), (3989, 80), (3922, 70), (3859, 60), (3811, 50), (3778, 40),
+        (3751, 30), (3717, 20), (3671, 10), (3646, 5), (3579, 2), (3500, 0),
+    ];
+    let t = if mv < 2500 { AA } else { LIPO };
+    if mv >= t[0].0 {
+        return 100;
+    }
+    for w in t.windows(2) {
+        let ((hi_v, hi_p), (lo_v, lo_p)) = (w[0], w[1]);
+        if mv >= lo_v {
+            let f = (mv - lo_v) as f32 / (hi_v - lo_v) as f32;
+            return (lo_p as f32 + f * (hi_p - lo_p) as f32).round() as u8;
         }
     }
-    out
+    0
+}
+
+/// Tipo de equipo de la feature 0x0005 → ícono.
+fn logi_kind(t: u8) -> &'static str {
+    match t {
+        0 | 2 => "keyboard",
+        8 => "headphones",
+        11 | 12 => "gamepad",
+        14 => "speaker",
+        _ => "mouse",
+    }
+}
+
+/// "G305 LIGHTSPEED Wireless Gaming Mouse" → "Logitech G305 LIGHTSPEED".
+fn logi_name(raw: &str) -> String {
+    let mut s = raw.trim().to_string();
+    for suffix in ["wireless gaming mouse", "gaming mouse", "wireless mouse", "wireless gaming keyboard", "gaming keyboard", "wireless keyboard"] {
+        if s.to_lowercase().ends_with(suffix) {
+            s.truncate(s.len() - suffix.len());
+            break;
+        }
+    }
+    let s = s.trim();
+    if s.to_lowercase().starts_with("logitech") {
+        s.to_string()
+    } else {
+        format!("Logitech {s}")
+    }
+}
+
+fn corsair_parse(r: &[u8]) -> Got {
+    if r.len() < 5 || r[0] != 0x64 {
+        return Got::Nothing;
+    }
+    let level = r[2] & 0x7F;
+    match r[4] {
+        1 | 2 if level <= 100 => Got::Level(level, false),
+        3 | 5 if (1..=100).contains(&level) => Got::Level(level, true),
+        0 | 4 => Got::Off,
+        _ => Got::Nothing,
+    }
+}
+
+/// "CORSAIR VOID ELITE Wireless Gaming Dongle" → "Corsair VOID ELITE".
+fn corsair_name(product: &str) -> String {
+    let mut s = product.trim().to_string();
+    for w in ["wireless gaming dongle", "gaming dongle", "gaming headset", "wireless", "dongle", "usb"] {
+        if let Some(i) = s.to_lowercase().find(w) {
+            s.truncate(i);
+        }
+    }
+    let s = s.trim();
+    let rest = if s.to_lowercase().starts_with("corsair") { s[7..].trim() } else { s };
+    if rest.is_empty() {
+        "Auriculares Corsair".into()
+    } else {
+        format!("Corsair {rest}")
+    }
+}
+
+fn family(d: &Dev) -> Option<(Family, &'static str)> {
+    let vendor = matches!(d.page, 0xFF02 | 0xFF04) && d.usage == 0x0002;
+    let aula = AULA.contains(&(d.vid, d.pid));
+    if vendor && d.out_len == 20 && aula {
+        Some((Family::Aula, "keyboard"))
+    } else if vendor && d.out_len == 17 && COMPX_VIDS.contains(&d.vid) && !aula {
+        Some((Family::Compx, "mouse"))
+    } else if d.vid == LOGITECH && d.page == 0xFF00 && d.usage == 0x0002 && d.out_len == 20 {
+        Some((Family::Logitech, "mouse"))
+    } else if d.vid == CORSAIR
+        && d.page == 0xFFC5
+        && d.usage == 0x0001
+        && (CORSAIR_VOID.contains(&d.pid) || d.product.to_lowercase().contains("void"))
+    {
+        Some((Family::Corsair, "headphones"))
+    } else {
+        None
+    }
+}
+
+/// Todos los dispositivos conocidos. Bloquea hasta unos segundos.
+pub fn scan() -> Vec<Reading> {
+    let devices = imp::list();
+    let mut guard = CACHE.lock().unwrap();
+    let c = guard.get_or_insert_with(Cache::default);
+    let mut present: Vec<String> = Vec::new();
+    for d in &devices {
+        let Some((fam, kind)) = family(d) else { continue };
+        let ckey = format!("{:04x}:{:04x}", d.vid, d.pid);
+        if present.contains(&ckey) {
+            continue;
+        }
+        present.push(ckey.clone());
+        if c.asked.get(&ckey).is_some_and(|t| t.elapsed() < MIN_EVERY) {
+            continue;
+        }
+        c.asked.insert(ckey.clone(), Instant::now());
+        let answers = match fam {
+            Family::Compx => Answer::one(match imp::query_compx(&d.path) {
+                Ok((l, ch)) => Got::Level(l, ch),
+                Err(true) => Got::Asleep,
+                Err(false) => Got::Nothing,
+            }),
+            Family::Aula => Answer::one(imp::query_aula(&d.path).map_or(Got::Nothing, |(l, ch)| Got::Level(l, ch))),
+            Family::Logitech => imp::query_logitech(&d.path, d.pid),
+            Family::Corsair => vec![Answer {
+                sub: 0,
+                name: Some(corsair_name(&d.product)),
+                kind: None,
+                got: imp::query_corsair(&d.path, d.out_len, d.in_len),
+            }],
+        };
+        let now = Instant::now();
+        for a in answers {
+            let key = format!("{ckey}/{}", a.sub);
+            let kind = a.kind.unwrap_or(kind);
+            match a.got {
+                Got::Level(level, charging) => {
+                    let name = a.name.or_else(|| c.known.get(&key).and_then(|k| k.name.clone()));
+                    c.known.insert(key, Known { name, kind, level: Some(level), charging, at: now });
+                }
+                Got::Asleep => {
+                    c.known.entry(key).or_insert(Known { name: a.name, kind, level: None, charging: false, at: now });
+                }
+                Got::Off => {
+                    c.known.remove(&key);
+                }
+                Got::Nothing => {}
+            }
+        }
+    }
+    // Receptores desenchufados o valores viejos: afuera.
+    c.known.retain(|k, v| present.iter().any(|p| k.starts_with(&format!("{p}/"))) && v.at.elapsed() < KEEP);
+    c.asked.retain(|k, _| present.contains(k));
+
+    let mut keys: Vec<&String> = c.known.keys().collect();
+    keys.sort();
+    let mut counts: HashMap<&'static str, usize> = HashMap::new();
+    keys.into_iter()
+        .map(|k| {
+            let v = &c.known[k];
+            let name = v.name.clone().unwrap_or_else(|| {
+                let n = counts.entry(v.kind).or_default();
+                *n += 1;
+                let base = match v.kind {
+                    "keyboard" => "Teclado inalámbrico",
+                    "headphones" => "Auriculares inalámbricos",
+                    _ => "Mouse inalámbrico",
+                };
+                if *n > 1 { format!("{base} {n}") } else { base.to_string() }
+            });
+            Reading { name, level: v.level, charging: v.charging, kind: v.kind }
+        })
+        .collect()
 }
 
 pub struct Dev {
     path: String,
     vid: u16,
     pid: u16,
+    page: u16,
+    usage: u16,
     out_len: u16,
+    in_len: u16,
+    product: String,
 }
 
 #[cfg(windows)]
 mod imp {
-    use super::{aula_parse, aula_req, compx_ok, compx_req, Dev};
+    use super::{aula_parse, aula_req, compx_ok, compx_req, corsair_parse, logi_answers, logi_kind, logi_name, logi_req, volt_pct, Answer, Dev, Got};
     use std::time::{Duration, Instant};
     use windows::core::PCWSTR;
     use windows::Win32::Devices::DeviceAndDriverInstallation::{
@@ -150,8 +352,8 @@ mod imp {
         DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
     };
     use windows::Win32::Devices::HumanInterfaceDevice::{
-        HidD_FlushQueue, HidD_FreePreparsedData, HidD_GetHidGuid, HidD_GetPreparsedData, HidP_GetCaps, HIDP_CAPS,
-        PHIDP_PREPARSED_DATA,
+        HidD_FlushQueue, HidD_FreePreparsedData, HidD_GetHidGuid, HidD_GetPreparsedData, HidD_GetProductString, HidP_GetCaps,
+        HIDP_CAPS, PHIDP_PREPARSED_DATA,
     };
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Storage::FileSystem::{
@@ -168,7 +370,7 @@ mod imp {
         u16::from_str_radix(s.get(i..i + 4)?, 16).ok()
     }
 
-    /// Colecciones HID "vendor" (FF02/FF04, uso 0002) con reports de 17 o 20 bytes.
+    /// Colecciones HID de los fabricantes conocidos (la familia la decide `super::family`).
     pub fn list() -> Vec<Dev> {
         let mut out = Vec::new();
         unsafe {
@@ -198,14 +400,24 @@ mod imp {
                 let low = path.to_ascii_lowercase();
                 let (Some(vid), Some(pid)) = (hex(&low, "vid_"), hex(&low, "pid_")) else { continue };
                 // Solo los fabricantes que conocemos: no abrir otros dispositivos.
-                if !super::COMPX_VIDS.contains(&vid) && !super::AULA.iter().any(|(v, _)| *v == vid) {
+                let known = super::COMPX_VIDS.contains(&vid)
+                    || super::AULA.iter().any(|(v, _)| *v == vid)
+                    || vid == super::LOGITECH
+                    || vid == super::CORSAIR;
+                if !known {
                     continue;
                 }
-                let Some(caps) = caps(&path) else { continue };
-                let vendor_page = caps.UsagePage == 0xFF02 || caps.UsagePage == 0xFF04;
-                if vendor_page && caps.Usage == 0x0002 && matches!(caps.OutputReportByteLength, 17 | 20) {
-                    out.push(Dev { path, vid, pid, out_len: caps.OutputReportByteLength });
-                }
+                let Some((caps, product)) = caps(&path, vid == super::CORSAIR) else { continue };
+                out.push(Dev {
+                    path,
+                    vid,
+                    pid,
+                    page: caps.UsagePage,
+                    usage: caps.Usage,
+                    out_len: caps.OutputReportByteLength,
+                    in_len: caps.InputReportByteLength,
+                    product,
+                });
             }
             let _ = SetupDiDestroyDeviceInfoList(set);
         }
@@ -216,7 +428,7 @@ mod imp {
         s.encode_utf16().chain(Some(0)).collect()
     }
 
-    fn caps(path: &str) -> Option<HIDP_CAPS> {
+    fn caps(path: &str, want_name: bool) -> Option<(HIDP_CAPS, String)> {
         unsafe {
             let w = wide(path);
             // Sin permisos de lectura/escritura: alcanza para leer la descripción.
@@ -227,8 +439,16 @@ mod imp {
             if ok {
                 let _ = HidD_FreePreparsedData(pp);
             }
+            let mut name = String::new();
+            if ok && want_name {
+                let mut b = [0u16; 128];
+                if HidD_GetProductString(h, b.as_mut_ptr().cast(), (b.len() * 2) as u32) {
+                    let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
+                    name = String::from_utf16_lossy(&b[..end]);
+                }
+            }
             let _ = CloseHandle(h);
-            ok.then_some(c)
+            ok.then_some((c, name))
         }
     }
 
@@ -351,11 +571,97 @@ mod imp {
         }
         None
     }
+
+    /// Un pedido HID++ 2.0; None si no contestó o devolvió error.
+    fn logi_call(d: &Hid, idx: u8, feat: u8, func: u8, params: &[u8], ms: u64) -> Option<Vec<u8>> {
+        let q = logi_req(idx, feat, func, params);
+        if !d.write(&q) {
+            return None;
+        }
+        let r = d.read_until(20, Instant::now() + Duration::from_millis(ms), |r| logi_answers(&q, r))?;
+        (r[2] != 0xFF).then_some(r)
+    }
+
+    /// Índice de una feature (Some(0) = no la tiene; None = el equipo no contestó).
+    fn logi_feature(d: &Hid, idx: u8, id: u16, ms: u64) -> Option<u8> {
+        logi_call(d, idx, 0x00, 0, &id.to_be_bytes(), ms).map(|r| r[4])
+    }
+
+    /// (%, cargando). None = no contestó o no informa batería.
+    fn logi_battery(d: &Hid, idx: u8) -> Option<(u8, bool)> {
+        // El primer pedido corto: si no hay equipo en ese lugar, no se espera de más.
+        let f = logi_feature(d, idx, 0x1004, 350)?;
+        if f != 0 {
+            let r = logi_call(d, idx, f, 1, &[], 800)?;
+            return (r[4] <= 100).then_some((r[4], matches!(r[6], 1 | 2)));
+        }
+        let f = logi_feature(d, idx, 0x1000, 800)?;
+        if f != 0 {
+            let r = logi_call(d, idx, f, 0, &[], 800)?;
+            return (1..=100).contains(&r[4]).then_some((r[4], matches!(r[6], 1 | 2 | 4)));
+        }
+        let f = logi_feature(d, idx, 0x1001, 800)?;
+        if f != 0 {
+            let r = logi_call(d, idx, f, 0, &[], 800)?;
+            let mv = u16::from_be_bytes([r[4], r[5]]);
+            return (mv > 0).then_some((volt_pct(mv), r[6] & 0x80 != 0));
+        }
+        None
+    }
+
+    /// Nombre y tipo (feature 0x0005).
+    fn logi_info(d: &Hid, idx: u8) -> (Option<String>, Option<&'static str>) {
+        let Some(f) = logi_feature(d, idx, 0x0005, 800).filter(|f| *f != 0) else { return (None, None) };
+        let kind = logi_call(d, idx, f, 2, &[], 800).map(|r| logi_kind(r[4]));
+        let Some(len) = logi_call(d, idx, f, 0, &[], 800).map(|r| r[4] as usize) else { return (None, kind) };
+        let mut name = Vec::new();
+        while name.len() < len.min(64) {
+            let Some(r) = logi_call(d, idx, f, 1, &[name.len() as u8], 800) else { break };
+            let take = (len - name.len()).min(16);
+            let chunk: Vec<u8> = r[4..4 + take].iter().copied().take_while(|b| *b != 0).collect();
+            if chunk.is_empty() {
+                break;
+            }
+            name.extend(chunk);
+        }
+        let name = String::from_utf8_lossy(&name).trim().to_string();
+        ((!name.is_empty()).then(|| logi_name(&name)), kind)
+    }
+
+    /// Logitech: equipos 1–6 de un receptor (PID C5xx) o el equipo por cable (0xFF).
+    pub fn query_logitech(path: &str, pid: u16) -> Vec<Answer> {
+        let Some(d) = Hid::open(path) else { return Vec::new() };
+        let idxs: Vec<u8> = if (0xC500..=0xC5FF).contains(&pid) { (1..=6).collect() } else { vec![0xFF] };
+        let mut out = Vec::new();
+        for idx in idxs {
+            let Some((level, charging)) = logi_battery(&d, idx) else { continue };
+            let (name, kind) = logi_info(&d, idx);
+            out.push(Answer { sub: idx, name, kind, got: Got::Level(level, charging) });
+        }
+        out
+    }
+
+    /// Corsair VOID/HS: `C9 64` → report 0x64.
+    pub fn query_corsair(path: &str, out_len: u16, in_len: u16) -> Got {
+        let Some(d) = Hid::open(path) else { return Got::Nothing };
+        let mut q = vec![0u8; (out_len as usize).max(2)];
+        q[0] = 0xC9;
+        q[1] = 0x64;
+        for _ in 0..2 {
+            if !d.write(&q) {
+                return Got::Nothing;
+            }
+            if let Some(r) = d.read_until((in_len as usize).max(5), Instant::now() + Duration::from_millis(1000), |r| r.len() >= 5 && r[0] == 0x64) {
+                return corsair_parse(&r);
+            }
+        }
+        Got::Nothing
+    }
 }
 
 #[cfg(not(windows))]
 mod imp {
-    use super::Dev;
+    use super::{Answer, Dev, Got};
     pub fn list() -> Vec<Dev> {
         Vec::new()
     }
@@ -364,6 +670,12 @@ mod imp {
     }
     pub fn query_aula(_: &str) -> Option<(u8, bool)> {
         None
+    }
+    pub fn query_logitech(_: &str, _: u16) -> Vec<Answer> {
+        Vec::new()
+    }
+    pub fn query_corsair(_: &str, _: u16, _: u16) -> Got {
+        Got::Nothing
     }
 }
 
@@ -382,6 +694,38 @@ mod tests {
         assert_eq!(aula_req(0)[19], 0x5D);
         let kb = [0x13, 0x4A, 0x01, 0x00, 0x02, 0x5F, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC0];
         assert_eq!(aula_parse(&kb), Some((95, false)));
+    }
+
+    #[test]
+    fn logitech() {
+        // GetFeature(0x1001) al equipo 1.
+        let q = logi_req(1, 0, 0, &[0x10, 0x01]);
+        assert_eq!(&q[..6], &[0x11, 0x01, 0x00, 0x0D, 0x10, 0x01]);
+        let mut ok = [0u8; 20];
+        ok[..5].copy_from_slice(&[0x11, 0x01, 0x00, 0x0D, 0x06]);
+        assert!(logi_answers(&q, &ok));
+        let mut err = [0u8; 20];
+        err[..6].copy_from_slice(&[0x11, 0x01, 0xFF, 0x00, 0x0D, 0x05]);
+        assert!(logi_answers(&q, &err));
+        let mut other = ok;
+        other[1] = 2;
+        assert!(!logi_answers(&q, &other));
+        assert_eq!(volt_pct(4200), 100);
+        assert_eq!(volt_pct(3811), 50);
+        assert_eq!(volt_pct(3400), 0);
+        assert_eq!(volt_pct(1350), 68);
+        assert_eq!(logi_name("G305 LIGHTSPEED Wireless Gaming Mouse"), "Logitech G305 LIGHTSPEED");
+        assert_eq!(logi_name("G305"), "Logitech G305");
+    }
+
+    #[test]
+    fn corsair() {
+        assert_eq!(corsair_parse(&[0x64, 0, 77, 177, 1]), Got::Level(77, false));
+        assert_eq!(corsair_parse(&[0x64, 0, 0x80 | 12, 177, 2]), Got::Level(12, false));
+        assert_eq!(corsair_parse(&[0x64, 0, 40, 177, 3]), Got::Level(40, true));
+        assert_eq!(corsair_parse(&[0x64, 0, 0, 0, 4]), Got::Off);
+        assert_eq!(corsair_name("CORSAIR VOID ELITE Wireless Gaming Dongle"), "Corsair VOID ELITE");
+        assert_eq!(corsair_name(""), "Auriculares Corsair");
     }
 
     /// A mano (mover el mouse mientras corre): `cargo test --release hid_real -- --ignored --nocapture`

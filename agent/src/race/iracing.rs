@@ -3,9 +3,10 @@
 //! Cabecera fija + lista de variables con nombre, tipo y offset + hasta 4 buffers rotativos que
 //! el sim escribe a 60 Hz. Se copia el buffer más nuevo y se verifica que no lo hayan pisado
 //! mientras se copiaba (mismo método que `irsdk_getNewData`). El redline y el punto de cambio
-//! salen del YAML de la sesión (`DriverCarRedLine`, `DriverCarSLShiftRPM`).
+//! salen del YAML de la sesión (`DriverCarRedLine`, `DriverCarSL*RPM`). Las luces de cambio usan
+//! `PlayerCarSLFirstRPM`/`LastRPM`/`BlinkRPM` (por marcha, las mismas que dibuja el juego).
 
-use super::{shm::Shm, FuelTracker, Telemetry};
+use super::{shm::Shm, FuelTracker, Rel, Telemetry};
 
 const MAP_NAME: &str = "Local\\IRSDKMemMapFileName";
 const SDK_VER: i32 = 2;
@@ -45,7 +46,21 @@ const T_DOUBLE: i32 = 5;
 struct Var {
     ty: i32,
     off: usize,
+    /// Elementos (los `CarIdx…` son vectores de 64, uno por auto).
+    count: usize,
 }
+
+/// Auto de la sesión (YAML `DriverInfo: Drivers:`).
+#[derive(Default, Clone)]
+struct Driver {
+    name: String,
+    num: String,
+    /// Pace car o espectador: no se cuenta.
+    skip: bool,
+}
+
+/// Tope de autos de `CarIdx…`.
+const MAX_CARS: usize = 64;
 
 #[derive(Default)]
 struct Vars {
@@ -62,6 +77,19 @@ struct Vars {
     pos: Option<Var>,
     lap_completed: Option<Var>,
     sl_shift: Option<Var>,
+    sl_first: Option<Var>,
+    sl_last: Option<Var>,
+    sl_blink: Option<Var>,
+    incidents: Option<Var>,
+    throttle: Option<Var>,
+    brake: Option<Var>,
+    abs: Option<Var>,
+    left_right: Option<Var>,
+    player_idx: Option<Var>,
+    car_pct: Option<Var>,
+    car_est: Option<Var>,
+    car_laps: Option<Var>,
+    car_pos: Option<Var>,
 }
 
 pub struct Iracing {
@@ -73,6 +101,12 @@ pub struct Iracing {
     session_update: i32,
     redline: Option<f32>,
     yaml_shift: Option<f32>,
+    yaml_first: Option<f32>,
+    yaml_last: Option<f32>,
+    yaml_blink: Option<f32>,
+    inc_limit: Option<i32>,
+    est_lap: Option<f32>,
+    drivers: Vec<Option<Driver>>,
     fuel: FuelTracker,
 }
 
@@ -93,6 +127,12 @@ impl Iracing {
             session_update: -1,
             redline: None,
             yaml_shift: None,
+            yaml_first: None,
+            yaml_last: None,
+            yaml_blink: None,
+            inc_limit: None,
+            est_lap: None,
+            drivers: Vec::new(),
             fuel: FuelTracker::default(),
         })
     }
@@ -106,12 +146,15 @@ impl Iracing {
         let mut name = [0u8; VAR_NAME_LEN];
         for k in 0..num {
             let h = base + k * VAR_HEADER_SIZE;
-            let (Some(ty), Some(off)) = (self.shm.read::<i32>(h), self.shm.read::<i32>(h + 4)) else { return };
+            let (Some(ty), Some(off), Some(count)) = (self.shm.read::<i32>(h), self.shm.read::<i32>(h + 4), self.shm.read::<i32>(h + 8))
+            else {
+                return;
+            };
             if !self.shm.copy(h + VAR_NAME_OFF, &mut name) {
                 return;
             }
             let end = name.iter().position(|b| *b == 0).unwrap_or(VAR_NAME_LEN);
-            let var = Some(Var { ty, off: off.max(0) as usize });
+            let var = Some(Var { ty, off: off.max(0) as usize, count: count.max(1) as usize });
             let slot = match &name[..end] {
                 b"Gear" => &mut self.vars.gear,
                 b"RPM" => &mut self.vars.rpm,
@@ -126,6 +169,19 @@ impl Iracing {
                 b"PlayerCarPosition" => &mut self.vars.pos,
                 b"LapCompleted" => &mut self.vars.lap_completed,
                 b"PlayerCarSLShiftRPM" => &mut self.vars.sl_shift,
+                b"PlayerCarSLFirstRPM" => &mut self.vars.sl_first,
+                b"PlayerCarSLLastRPM" => &mut self.vars.sl_last,
+                b"PlayerCarSLBlinkRPM" => &mut self.vars.sl_blink,
+                b"PlayerCarMyIncidentCount" => &mut self.vars.incidents,
+                b"Throttle" => &mut self.vars.throttle,
+                b"Brake" => &mut self.vars.brake,
+                b"BrakeABSactive" => &mut self.vars.abs,
+                b"CarLeftRight" => &mut self.vars.left_right,
+                b"PlayerCarIdx" => &mut self.vars.player_idx,
+                b"CarIdxLapDistPct" => &mut self.vars.car_pct,
+                b"CarIdxEstTime" => &mut self.vars.car_est,
+                b"CarIdxLapCompleted" => &mut self.vars.car_laps,
+                b"CarIdxPosition" => &mut self.vars.car_pos,
                 _ => continue,
             };
             *slot = var;
@@ -144,9 +200,17 @@ impl Iracing {
         if !self.shm.copy(off.max(0) as usize, &mut yaml) {
             return;
         }
-        let yaml = String::from_utf8_lossy(&yaml);
+        // El YAML de iRacing viene en Latin-1 (nombres con acentos).
+        let yaml: String = yaml.iter().take_while(|b| **b != 0).map(|b| *b as char).collect();
         self.redline = yaml_f32(&yaml, "DriverCarRedLine:").filter(|v| *v > 0.0);
         self.yaml_shift = yaml_f32(&yaml, "DriverCarSLShiftRPM:").filter(|v| *v > 0.0);
+        self.yaml_first = yaml_f32(&yaml, "DriverCarSLFirstRPM:").filter(|v| *v > 0.0);
+        self.yaml_last = yaml_f32(&yaml, "DriverCarSLLastRPM:").filter(|v| *v > 0.0);
+        self.yaml_blink = yaml_f32(&yaml, "DriverCarSLBlinkRPM:").filter(|v| *v > 0.0);
+        self.est_lap = yaml_f32(&yaml, "DriverCarEstLapTime:").filter(|v| *v > 0.0);
+        // "17" o "unlimited".
+        self.inc_limit = yaml_f32(&yaml, "IncidentLimit:").map(|v| v as i32).filter(|v| *v > 0);
+        self.drivers = yaml_drivers(&yaml);
     }
 
     /// None si no hay datos nuevos (mismo tick) o el sim no está en sesión.
@@ -193,6 +257,9 @@ impl Iracing {
         let v = &self.vars;
         let rpm = self.f(v.rpm).unwrap_or(0.0).max(0.0);
         let shift = self.f(v.sl_shift).filter(|s| *s > 0.0).or(self.yaml_shift);
+        let sl_first = self.f(v.sl_first).filter(|s| *s > 0.0).or(self.yaml_first);
+        let sl_last = self.f(v.sl_last).filter(|s| *s > 0.0).or(self.yaml_last);
+        let sl_blink = self.f(v.sl_blink).filter(|s| *s > 0.0).or(self.yaml_blink);
         let rpm_max = self.redline.or(shift.map(|s| s * 1.05)).unwrap_or(8000.0);
         let fuel = self.f(v.fuel).filter(|f| *f >= 0.0);
         let fuel_laps = match (self.i(v.lap_completed), fuel) {
@@ -200,11 +267,15 @@ impl Iracing {
             _ => None,
         };
         let v = &self.vars;
+        let (ahead, behind) = self.relative().unwrap_or((None, None));
         Some(Telemetry {
             gear: self.i(v.gear).unwrap_or(0).max(-1),
             rpm,
             rpm_max,
             shift_rpm: shift.unwrap_or(rpm_max * 0.95),
+            sl_first,
+            sl_last,
+            sl_blink,
             speed: self.f(v.speed).unwrap_or(0.0).abs() * 3.6,
             water: self.f(v.water).filter(|t| *t > 0.0),
             oil: self.f(v.oil).filter(|t| *t > 0.0),
@@ -214,7 +285,78 @@ impl Iracing {
             lap: self.f(v.lap_cur).filter(|t| *t >= 0.0),
             best: self.f(v.lap_best).filter(|t| *t > 0.0),
             pos: self.i(v.pos).filter(|p| *p >= 1),
+            inc: self.i(v.incidents).filter(|n| *n >= 0),
+            inc_limit: self.inc_limit,
+            thr: self.f(v.throttle),
+            brk: self.f(v.brake),
+            abs: self.b(v.abs),
+            lr: self.i(v.left_right),
+            ahead,
+            behind,
         })
+    }
+
+    /// Autos más cercanos adelante y atrás en la pista (como el "Relative" del juego).
+    fn relative(&self) -> Option<(Option<Rel>, Option<Rel>)> {
+        let v = &self.vars;
+        let me = usize::try_from(self.i(v.player_idx)?).ok()?;
+        let my_pct = self.f_at(v.car_pct, me).filter(|p| *p >= 0.0)?;
+        let my_est = self.f_at(v.car_est, me)?;
+        let my_laps = self.i_at(v.car_laps, me).unwrap_or(0);
+        let lap = self.est_lap.or(self.f(v.lap_best).filter(|t| *t > 0.0)).unwrap_or(90.0);
+        let n = v.car_pct?.count.min(MAX_CARS);
+        // (distancia en fracción de vuelta, auto)
+        let (mut ahead, mut behind): (Option<(f32, usize)>, Option<(f32, usize)>) = (None, None);
+        for k in 0..n {
+            if k == me || !self.drivers.get(k).is_some_and(|d| d.as_ref().is_some_and(|d| !d.skip)) {
+                continue;
+            }
+            // -1 = no está en la pista (garage).
+            let Some(p) = self.f_at(v.car_pct, k).filter(|p| *p >= 0.0) else { continue };
+            let d = wrap_half(p - my_pct);
+            if d > 0.0 && ahead.is_none_or(|(b, _)| d < b) {
+                ahead = Some((d, k));
+            } else if d < 0.0 && behind.is_none_or(|(b, _)| d > b) {
+                behind = Some((d, k));
+            }
+        }
+        let rel = |(d, k): (f32, usize)| -> Option<Rel> {
+            let driver = self.drivers.get(k)?.as_ref()?;
+            let mut gap = self.f_at(v.car_est, k).map(|e| e - my_est).unwrap_or(d * lap);
+            if d > 0.0 && gap < 0.0 {
+                gap += lap;
+            } else if d < 0.0 && gap > 0.0 {
+                gap -= lap;
+            }
+            if !gap.is_finite() || gap.abs() > lap {
+                gap = d * lap;
+            }
+            let p = self.f_at(v.car_pct, k)?;
+            let their = self.i_at(v.car_laps, k).unwrap_or(0) as f32 + p;
+            let laps = (their - (my_laps as f32 + my_pct) - d).round() as i32;
+            Some(Rel {
+                gap: gap.abs(),
+                name: driver.name.clone(),
+                num: driver.num.clone(),
+                pos: self.i_at(v.car_pos, k).filter(|p| *p >= 1),
+                laps,
+            })
+        };
+        Some((ahead.and_then(rel), behind.and_then(rel)))
+    }
+
+    fn elem(&self, var: Option<Var>, k: usize) -> Option<Var> {
+        let var = var?;
+        let size = if var.ty == T_DOUBLE { 8 } else { 4 };
+        (k < var.count).then_some(Var { off: var.off + k * size, count: 1, ..var })
+    }
+
+    fn f_at(&self, var: Option<Var>, k: usize) -> Option<f32> {
+        self.f(self.elem(var, k))
+    }
+
+    fn i_at(&self, var: Option<Var>, k: usize) -> Option<i32> {
+        self.i(self.elem(var, k))
     }
 
     fn raw<const N: usize>(&self, off: usize) -> Option<[u8; N]> {
@@ -247,8 +389,83 @@ impl Iracing {
     }
 }
 
+/// Diferencia de posición en la pista llevada a (-0,5, 0,5] vueltas.
+fn wrap_half(d: f32) -> f32 {
+    if d > 0.5 {
+        d - 1.0
+    } else if d <= -0.5 {
+        d + 1.0
+    } else {
+        d
+    }
+}
+
+/// Autos de `DriverInfo: Drivers:` por `CarIdx`.
+fn yaml_drivers(yaml: &str) -> Vec<Option<Driver>> {
+    let mut out: Vec<Option<Driver>> = Vec::new();
+    let Some(start) = yaml.find("DriverInfo:") else { return out };
+    let mut in_list = false;
+    let mut cur: Option<usize> = None;
+    for line in yaml[start..].lines().skip(1) {
+        if !line.is_empty() && !line.starts_with(' ') {
+            break; // otra sección
+        }
+        let t = line.trim();
+        if t == "Drivers:" {
+            in_list = true;
+            continue;
+        }
+        if !in_list {
+            continue;
+        }
+        let val = |key: &str| t.strip_prefix(key).map(|v| v.trim().trim_matches('"').to_string());
+        if let Some(idx) = t.strip_prefix("- CarIdx:").and_then(|v| v.trim().parse::<usize>().ok()) {
+            if idx < MAX_CARS {
+                if out.len() <= idx {
+                    out.resize(idx + 1, None);
+                }
+                out[idx] = Some(Driver::default());
+                cur = Some(idx);
+            } else {
+                cur = None;
+            }
+            continue;
+        }
+        let Some(d) = cur.and_then(|i| out[i].as_mut()) else { continue };
+        if let Some(v) = val("UserName:") {
+            d.name = v;
+        } else if let Some(v) = val("CarNumber:") {
+            d.num = v;
+        } else if let Some(v) = val("CarIsPaceCar:") {
+            d.skip |= v == "1";
+        } else if let Some(v) = val("IsSpectator:") {
+            d.skip |= v == "1";
+        }
+    }
+    out
+}
+
 /// `DriverCarRedLine: 7300.000` → 7300.0 (primera aparición: la del auto del jugador).
 fn yaml_f32(yaml: &str, key: &str) -> Option<f32> {
     let rest = &yaml[yaml.find(key)? + key.len()..];
     rest.split_whitespace().next()?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pilotos() {
+        let yaml = "WeekendInfo:\n WeekendOptions:\n  IncidentLimit: 17\nDriverInfo:\n DriverCarIdx: 1\n Drivers:\n - CarIdx: 0\n   UserName: Pace Car\n   CarNumber: \"0\"\n   CarIsPaceCar: 1\n - CarIdx: 1\n   UserName: Tomás Benitez\n   CarNumber: \"12\"\n   CarIsPaceCar: 0\n   IsSpectator: 0\nSplitTimeInfo:\n - CarIdx: 5\n";
+        let d = yaml_drivers(yaml);
+        assert_eq!(d.len(), 2);
+        assert!(d[0].as_ref().unwrap().skip);
+        let me = d[1].as_ref().unwrap();
+        assert_eq!((me.name.as_str(), me.num.as_str(), me.skip), ("Tomás Benitez", "12", false));
+        assert_eq!(yaml_f32(yaml, "IncidentLimit:"), Some(17.0));
+        assert_eq!(yaml_f32("IncidentLimit: unlimited", "IncidentLimit:"), None);
+        assert!((wrap_half(0.9) - -0.1).abs() < 1e-6);
+        assert!((wrap_half(-0.8) - 0.2).abs() < 1e-6);
+    }
 }
