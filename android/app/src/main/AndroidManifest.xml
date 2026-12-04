@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Widget de clima: ubicación aproximada (se pide recién al tocar el widget). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Actualizar la app desde GitHub: abre el instalador del sistema (el usuario confirma). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- El escáner pide minSdk 24 con zxing nuevo; con zxing core 3.3.0 anda desde 21. -->
@@ -46,5 +48,16 @@
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
             android:windowSoftInputMode="stateAlwaysHidden"
             tools:replace="android:screenOrientation,android:theme" />
+
+        <!-- APK bajado para actualizar: se le pasa al instalador con un content:// (AppUpdater). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
     </application>
 </manifest>

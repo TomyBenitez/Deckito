@@ -51,6 +51,13 @@ La vinculación se hace una sola vez: después, cada vez que abrís la app, se c
 - **Mantené apretado** en cualquier lado para ver la conexión o cambiar el **diseño y los colores**.
 - El clima pide la ubicación aproximada la primera vez que lo tocás.
 
+### Actualizaciones
+
+- **PC:** el programa busca versiones nuevas solo (cada 6 horas) y se actualiza y reinicia en un par de segundos.
+  También podés buscar a mano en el panel, sección **Versión**.
+- **Celular:** cuando hay una versión nueva aparece un aviso arriba: tocá **Actualizar** y después **Instalar**.
+  La primera vez Android pide permitir que Deckito instale apps: activalo y volvé.
+
 ---
 
 ## Extras (opcionales)
