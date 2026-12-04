@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo la carpeta donde AppUpdater deja el APK nuevo. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

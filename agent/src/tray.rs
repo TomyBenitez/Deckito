@@ -95,6 +95,33 @@ mod imp {
         }
     }
 
+    /// Aviso (globo) junto al ícono. Si la bandeja todavía no arrancó, espera un poco.
+    pub fn notify(title: &str, text: &str) {
+        let (title, text) = (title.to_string(), text.to_string());
+        let _ = std::thread::Builder::new().name("aviso".into()).stack_size(64 * 1024).spawn(move || {
+            for _ in 0..50 {
+                let hwnd = HWND_VAL.load(Ordering::Relaxed);
+                if hwnd != 0 {
+                    let mut nid = NOTIFYICONDATAW {
+                        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                        hWnd: HWND(hwnd as _),
+                        uID: 1,
+                        uFlags: NIF_INFO,
+                        dwInfoFlags: NIIF_USER,
+                        ..Default::default()
+                    };
+                    copy_wide(&mut nid.szInfoTitle, &title);
+                    copy_wide(&mut nid.szInfo, &text);
+                    unsafe {
+                        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+                    }
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+    }
+
     fn copy_wide(dst: &mut [u16], s: &str) {
         for (d, c) in dst.iter_mut().zip(s.encode_utf16().chain(Some(0))) {
             *d = c;
@@ -217,7 +244,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{attach_console, remove, spawn};
+pub use imp::{attach_console, notify, remove, spawn};
 
 #[cfg(not(windows))]
 pub fn attach_console() -> bool {
@@ -227,3 +254,5 @@ pub fn attach_console() -> bool {
 pub fn spawn(_port: u16, _greet: bool) {}
 #[cfg(not(windows))]
 pub fn remove() {}
+#[cfg(not(windows))]
+pub fn notify(_title: &str, _text: &str) {}

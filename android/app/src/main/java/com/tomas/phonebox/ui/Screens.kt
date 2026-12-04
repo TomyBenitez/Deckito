@@ -38,6 +38,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tomas.phonebox.AppState
+import com.tomas.phonebox.AppUpdater
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 import com.tomas.phonebox.LiveFrame
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,6 +92,7 @@ fun DeckitoApp(state: AppState, textures: Map<String, ImageBitmap>, actions: Act
             ) {
                 WallpaperBackground(Modifier.fillMaxSize())
                 if (state.connected) Content(state) else Disconnected(state, actions)
+                UpdateBanner()
                 if (menu) ConnectionMenu(state, actions, design = { menu = false; picker = true }) { menu = false }
                 if (picker) ThemePicker { picker = false }
             }
@@ -134,8 +138,33 @@ private fun ConnectionMenu(state: AppState, actions: Actions, design: () -> Unit
                         (state.agentVersion?.let { "\nAgente $it" } ?: "") +
                         (if (state.paired) "\nPC vinculada por QR" else "\nSin vincular por Wi-Fi"),
                 )
+                val ctx = LocalContext.current
+                val up by AppUpdater.state.collectAsState()
+                val dev = AppUpdater.isDevBuild(ctx)
+                Text(
+                    "App ${AppUpdater.currentVersion(ctx)}" + when {
+                        dev -> " (Android Studio: no se actualiza sola)"
+                        up is AppUpdater.State.Checking -> " · buscando…"
+                        up is AppUpdater.State.UpToDate -> " · al día"
+                        up is AppUpdater.State.Available -> " · hay una nueva: ${(up as AppUpdater.State.Available).version}"
+                        up is AppUpdater.State.Error -> " · ${(up as AppUpdater.State.Error).msg}"
+                        else -> ""
+                    },
+                    color = TextDim, fontSize = 13.sp,
+                )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = design) { Text("Diseño y colores") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = design) { Text("Diseño y colores") }
+                    if (!dev) OutlinedButton(onClick = {
+                        val s = up
+                        if (s is AppUpdater.State.Available) {
+                            close()
+                            AppUpdater.download(ctx, s)
+                        } else {
+                            AppUpdater.checkIfDue(ctx, force = true)
+                        }
+                    }) { Text(if (up is AppUpdater.State.Available) "Actualizar" else "Buscar actualizaciones") }
+                }
             }
         },
         confirmButton = {

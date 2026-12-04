@@ -34,6 +34,7 @@ mod shortcuts;
 mod startup;
 mod news;
 mod theme;
+mod update;
 mod tray;
 
 use std::{
@@ -177,7 +178,19 @@ async fn main() {
 
     // Solo localhost: panel, mods y celular por USB (`adb reverse`).
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let listener = match tokio::net::TcpListener::bind(addr).await {
+    // Recién actualizado: la versión anterior puede tardar un momento en soltar el puerto.
+    let updated = has("--updated");
+    let mut bound = tokio::net::TcpListener::bind(addr).await;
+    if updated {
+        for _ in 0..40 {
+            if !matches!(&bound, Err(e) if e.kind() == std::io::ErrorKind::AddrInUse) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            bound = tokio::net::TcpListener::bind(addr).await;
+        }
+    }
+    let listener = match bound {
         Ok(l) => l,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
             // Doble clic con el agente ya andando: mostrar el panel y listo.
@@ -194,6 +207,7 @@ async fn main() {
     };
     migrate_old_name();
     tray::spawn(port, !quiet);
+    update::cleanup(updated);
 
     // Vinculación por Wi-Fi.
     let mut first_run = false;
@@ -243,6 +257,9 @@ async fn main() {
     tokio::spawn(pc_stats_loop(tx.clone(), shared.clone()));
     tokio::spawn(procs::procs_loop(tx.clone(), shared.clone()));
     tokio::spawn(claude::poll_loop(tx.clone(), shared.clone()));
+    if !has("--no-update") {
+        tokio::spawn(update::run_loop());
+    }
     shortcuts::refresh_icons(tx.clone(), shared.clone());
     let media = media::spawn(tx.clone(), shared.clone());
     let discord = discord::spawn(tx.clone(), shared.clone());
@@ -281,6 +298,7 @@ async fn main() {
         .route("/api/shortcuts", get(get_shortcuts).put(put_shortcuts))
         .route("/api/apps", get(get_apps))
         .route("/api/news", get(get_news).put(put_news))
+        .route("/api/update", get(get_update).post(post_update))
         .route("/api/claude", post(post_claude))
         .route("/api/discord", get(get_discord).put(put_discord))
         .route("/favicon.ico", get(favicon))
@@ -1009,6 +1027,36 @@ async fn put_shortcuts(headers: HeaderMap, State(state): State<AppState>, body: 
     }
     shortcuts::refresh_icons(state.tx.clone(), state.shared.clone());
     StatusCode::NO_CONTENT.into_response()
+}
+
+// ---------- actualizaciones ----------
+
+async fn get_update(headers: HeaderMap, State(state): State<AppState>) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    json_response(update::status_json().to_string())
+}
+
+/// `{"action":"check"}` busca ahora; `{"action":"apply"}` baja la nueva y se reinicia.
+async fn post_update(headers: HeaderMap, State(state): State<AppState>, body: Bytes) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+    match v["action"].as_str() {
+        Some("check") => {
+            let _ = tokio::task::spawn_blocking(update::check).await;
+        }
+        Some("apply") => {
+            // Si sale bien el proceso termina y el panel ve que se cortó y vuelve.
+            if let Ok(Err(e)) = tokio::task::spawn_blocking(update::apply).await {
+                return (StatusCode::BAD_REQUEST, e).into_response();
+            }
+        }
+        _ => return (StatusCode::BAD_REQUEST, "acción inválida").into_response(),
+    }
+    json_response(update::status_json().to_string())
 }
 
 // ---------- noticias ----------

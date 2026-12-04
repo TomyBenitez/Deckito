@@ -164,6 +164,13 @@
     <h3 style="margin-top:24px">Configuración</h3>
     <label class="switch"><input type="checkbox" id="autostart"> <span>Iniciar Deckito con Windows</span></label>
     <p class="hint">Queda en la bandeja del sistema, junto al reloj. Clic derecho en el ícono para salir.</p>
+    <h3 style="margin-top:24px">Versión</h3>
+    <p class="hint" id="upStatus" style="margin-top:0">…</p>
+    <div class="scAdd"><div class="two">
+      <button class="btn" id="upCheck">Buscar actualizaciones</button>
+      <button class="btn" id="upApply" hidden>Actualizar ahora</button>
+    </div></div>
+    <p class="hint" style="margin:4px 0 24px">Deckito se actualiza solo desde GitHub (busca cada 6 horas) y se reinicia en un par de segundos.</p>
   </aside>
 </main>
 
@@ -755,6 +762,34 @@ $('dcReset').onclick = async () => {
 };
 setInterval(loadDiscord, 3000);
 
+// ---------- actualizaciones ----------
+function showUpdate(u) {
+  if (!u) return;
+  const st = {
+    idle: 'Todavía no se buscó', checking: 'Buscando…', up_to_date: 'Al día',
+    available: `Hay una versión nueva: ${u.latest}`, downloading: `Bajando ${u.latest}…`, error: u.msg,
+  }[u.status] ?? u.status;
+  $('upStatus').innerHTML = `Versión <b>${esc(u.current)}</b> · ${esc(st || '')}` +
+    (u.dev && u.status === 'available' ? '<br>Este Deckito está compilado a mano: no se reemplaza solo.' : '') +
+    (u.page && u.status === 'available' ? ` · <a href="${esc(u.page)}" target="_blank" rel="noopener">novedades</a>` : '');
+  $('upApply').hidden = !(u.status === 'available' && !u.dev);
+}
+async function loadUpdate() {
+  showUpdate(await fetch('/api/update').then((r) => r.json()).catch(() => null));
+}
+async function postUpdate(action) {
+  const r = await fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }).catch(() => null);
+  if (r && !r.ok) alert(await r.text());
+  else if (r) showUpdate(await r.json());
+}
+$('upCheck').onclick = async () => { $('upStatus').textContent = 'Buscando…'; await postUpdate('check'); };
+$('upApply').onclick = async () => {
+  $('upStatus').textContent = 'Bajando y reiniciando… (el panel se reconecta solo)';
+  $('upApply').hidden = true;
+  await postUpdate('apply');
+  setTimeout(() => location.reload(), 4000);
+};
+
 // Puede cambiar desde el menú del ícono de la bandeja.
 window.addEventListener('focus', loadSettings);
 
@@ -762,6 +797,7 @@ window.addEventListener('focus', loadSettings);
   loadPair();
   loadSettings();
   loadDiscord();
+  loadUpdate();
   fetch('/api/theme').then((r) => r.json()).then((t) => { theme = t; renderThemes(); }).catch(() => renderThemes());
   [layouts, defaults] = await Promise.all([
     fetch('/api/layouts').then((r) => r.json()),

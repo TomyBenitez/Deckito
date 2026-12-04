@@ -15,8 +15,8 @@ android {
         applicationId = "com.tomas.deckito"
         minSdk = 21 // Android 5.0: sirve para celulares viejos
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Clave de las versiones publicadas: FUERA del repo, en %USERPROFILE%\.deckito\release.properties
