@@ -64,7 +64,7 @@ object NewsRepo {
     val updated: StateFlow<Long> = _updated
 
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).addInterceptor(PcNet).build()
     }
     private val pool by lazy { Executors.newFixedThreadPool(3) }
     private val main = Handler(Looper.getMainLooper())

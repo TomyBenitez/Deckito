@@ -31,8 +31,11 @@ internal fun widgetNeeds(ids: Collection<String>): Set<String> = buildSet {
         "processes" -> add("procs")
         "claude", "claude_5h", "claude_week" -> add("claude")
         "discord", "discord_call" -> add("discord")
+        "batteries" -> add("batteries")
     }
 }
+
+private fun temp(c: Float?) = c?.let { "${it.toInt()} °C" }
 
 internal fun gb(b: Long) = String.format(Locale.US, "%.1f", b / 1073741824.0)
 
@@ -58,6 +61,7 @@ internal fun PcWidget(id: String, state: AppState) {
         "discord" -> return Tile(null) { DiscordPanel(state.discord) }
         "discord_call" -> return Tile(null) { DiscordCallBar(state.discord) }
         "news" -> return Tile(null) { NewsPanel(state.newsFeeds) }
+        "batteries" -> return Tile("BATERÍAS") { BatteryList(state.batteries) }
     }
     val pc = state.pc ?: return Tile(null) { AutoText("Esperando datos de la PC…", Modifier.fillMaxSize(0.8f), TextDim, FontWeight.Normal, mono = false) }
     val history = state.pcHistory
@@ -65,11 +69,11 @@ internal fun PcWidget(id: String, state: AppState) {
         "stats" -> Tile(null) { HomeStats(pc, history, ::gb, ::rate) }
         "cpu" -> Tile("CPU") {
             val f = pc.cpu / 100f
-            RingGauge(f, "${pc.cpu.toInt()}%", null, loadColor(f))
+            RingGauge(f, "${pc.cpu.toInt()}%", temp(pc.cpuTemp), loadColor(f))
         }
         "gpu" -> Tile("GPU") {
             val f = pc.gpu?.div(100f)
-            RingGauge(f, pc.gpu?.let { "${it.toInt()}%" } ?: "–", null, loadColor(f ?: 0f))
+            RingGauge(f, pc.gpu?.let { "${it.toInt()}%" } ?: "–", temp(pc.gpuTemp), loadColor(f ?: 0f))
         }
         "ram" -> Tile("RAM") {
             val f = if (pc.ramTotal > 0) pc.ramUsed.toFloat() / pc.ramTotal else 0f

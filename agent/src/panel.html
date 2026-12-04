@@ -28,6 +28,10 @@
   .pg .ic:hover { color: var(--text); background: var(--line); }
   .pg .ic:disabled { opacity: .25; cursor: default; background: none; }
   .pg .tag { font-size: 10px; color: var(--dim); white-space: nowrap; }
+  .pg .sw { font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; border-radius: 999px; padding: 2px 8px;
+    background: transparent; color: var(--dim); border: 1px solid var(--line); }
+  .pg .sw.on { background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--text); border-color: var(--accent); }
+  .pg.off input[type=text] { text-decoration: line-through; }
   .tabs button.hid { opacity: .5; }
   .sc { display: flex; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; margin-bottom: 6px; }
   .sc .dot { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #fff; }
@@ -116,7 +120,9 @@
     <h3>Pantallas</h3>
     <div class="pages" id="pages"></div>
     <button class="btn" id="addPage">+ Nueva pantalla</button>
-    <p class="hint" style="margin:6px 0 24px">En el celular se pasan deslizando, en este orden. Las de juegos aparecen solas al abrir el juego (y te lleva a ellas).</p>
+    <p class="hint" style="margin:6px 0 24px">En el celular se pasan deslizando, en este orden. Una pantalla nueva arranca vacía:
+      elegila arriba y agregale los widgets que quieras. <b>Desactivada</b> = no se ve en el celular, pero queda guardada
+      para volver a activarla; 🗑 la elimina. Las de juegos aparecen solas al abrir el juego (y te lleva a ellas).</p>
     <h3>Accesos directos</h3>
     <div id="scList"></div>
     <div class="scAdd">
@@ -196,6 +202,7 @@ const WIDGETS = {
     claude: ['Uso de Claude', 12, 6], claude_5h: ['Claude · 5 horas', 6, 6], claude_week: ['Claude · semana', 6, 6],
     discord: ['Discord', 12, 6], discord_call: ['Discord · llamada', 6, 2],
     news: ['Noticias', 6, 6],
+    batteries: ['Baterías (inalámbricos)', 4, 4],
   },
   race: {
     shift_lights: ['Luces de cambio', 12, 1], rpm_bar: ['Barra de RPM', 12, 1], gear: ['Marcha', 4, 3],
@@ -246,8 +253,9 @@ function connect() {
     // Cambiado desde el celular (o al conectar): mostrarlo.
     if (m.t === 'theme') { theme = { theme: m.theme, light: m.light, accent: m.accent }; renderThemes(); }
     if (m.t === 'pc') {
-      $('cpu').textContent = m.cpu.toFixed(0) + '%';
-      $('gpu').textContent = m.gpu == null ? '–' : m.gpu.toFixed(0) + '%';
+      const t = (c) => c == null ? '' : ' · ' + c.toFixed(0) + ' °C';
+      $('cpu').textContent = m.cpu.toFixed(0) + '%' + t(m.cpu_temp);
+      $('gpu').textContent = (m.gpu == null ? '–' : m.gpu.toFixed(0) + '%') + t(m.gpu_temp);
       $('ram').textContent = gb(m.ram_used) + '/' + gb(m.ram_total) + ' GB';
       $('net').textContent = '↓' + rate(m.net_rx) + ' ↑' + rate(m.net_tx);
     }
@@ -270,7 +278,8 @@ function renderPages() {
   for (const b of [...tabs.querySelectorAll('button')]) b.remove();
   for (const p of layouts.pages) {
     const b = document.createElement('button');
-    b.textContent = p.name; b.dataset.s = p.id;
+    b.textContent = p.name + (p.hidden ? ' (desactivada)' : ''); b.dataset.s = p.id;
+    if (p.hidden) b.title = 'Desactivada: no se ve en el celular';
     b.className = (p.id === screen ? 'sel' : '') + (p.hidden ? ' hid' : '');
     b.onclick = () => select(p.id);
     tabs.insertBefore(b, $('saved'));
@@ -285,14 +294,16 @@ function renderPages() {
       ${game ? `<span class="tag" title="Aparece sola cuando abrís el juego">🎮</span>` : ''}
       <button class="ic" data-a="up" title="Subir">▲</button>
       <button class="ic" data-a="down" title="Bajar">▼</button>
-      <button class="ic" data-a="eye" title="${p.hidden ? 'Mostrar' : 'Ocultar'}">${p.hidden ? '◌' : '●'}</button>
-      <button class="ic" data-a="del" title="Borrar">×</button>`;
+      <button class="sw ${p.hidden ? '' : 'on'}" data-a="eye"
+        title="${p.hidden ? 'Desactivada: el celular no la muestra. Tocá para activarla' : 'Activa: se ve en el celular. Tocá para desactivarla'}">${p.hidden ? 'Desactivada' : 'Activa'}</button>
+      <button class="ic" data-a="del" title="Eliminar la pantalla y sus widgets">🗑</button>`;
     const name = row.querySelector('input');
     name.value = p.name;
     name.title = game ? 'Solo aparece ' + GAME[p.id] + ' abierto' : '';
     name.onfocus = () => { if (screen !== p.id) { screen = p.id; render(); markTabs(); } };
     name.onchange = () => { p.name = name.value.trim() || p.name; pagesChanged(); };
-    const [up, down, eye, del] = row.querySelectorAll('.ic');
+    const [up, down, del] = row.querySelectorAll('.ic');
+    const eye = row.querySelector('.sw');
     up.disabled = i === 0;
     down.disabled = i === layouts.pages.length - 1;
     del.disabled = game;
@@ -301,12 +312,12 @@ function renderPages() {
     down.onclick = () => { layouts.pages.splice(i + 1, 0, layouts.pages.splice(i, 1)[0]); pagesChanged(); };
     eye.onclick = () => {
       p.hidden = !p.hidden;
-      if (layouts.pages.every((q) => q.hidden || q.id in GAME)) { p.hidden = false; return alert('Tiene que quedar al menos una pantalla visible.'); }
+      if (layouts.pages.every((q) => q.hidden || q.id in GAME)) { p.hidden = false; return alert('Tiene que quedar al menos una pantalla activa.'); }
       pagesChanged();
     };
     del.onclick = () => {
       if (layouts.pages.filter((q) => !(q.id in GAME)).length <= 1) return alert('Tiene que quedar al menos una pantalla.');
-      if (!confirm(`¿Borrar la pantalla «${p.name}» con sus widgets?`)) return;
+      if (!confirm(`¿Eliminar la pantalla «${p.name}» con sus widgets? No se puede deshacer (si solo querés sacarla del celular, desactivala).`)) return;
       layouts.pages.splice(i, 1);
       // Las de fábrica dejan la grilla guardada (si se vuelve a agregar con el mismo nombre no importa: id nuevo).
       if (!DEFAULT_PAGES.includes(p.id)) delete layouts.screens[p.id];

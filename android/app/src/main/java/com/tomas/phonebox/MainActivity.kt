@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeState.load(this)
+        PcNet.init(this)
         agent =AgentClient(Pairing.load(this))
         // Conectado por USB: el agente pasa los datos del QR y queda vinculado para Wi-Fi solo.
         agent.onPaired = { Pairing.save(this, it) }

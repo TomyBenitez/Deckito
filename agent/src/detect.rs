@@ -40,6 +40,8 @@ impl Detector {
         );
 
         let mut found_minecraft = false;
+        let lhm = self.sys.processes().values().any(|p| p.name().eq_ignore_ascii_case("LibreHardwareMonitor.exe"));
+        crate::temps::LHM_RUNNING.store(lhm, std::sync::atomic::Ordering::Relaxed);
 
         for proc_ in self.sys.processes().values() {
             let name = proc_.name().to_string_lossy().to_lowercase();

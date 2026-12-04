@@ -96,8 +96,24 @@ unos 5 minutos; Discord no permite usar una compartida):
 Si Discord rechaza el permiso, en el Developer Portal agregá tu cuenta en **App Testers**.
 
 Limitaciones de Discord: el chat es **solo lectura** (Discord no deja escribir desde otras apps) y la pantalla
-a compartir se elige en el **selector de Discord en la PC** (desde el celular se puede compartir directo solo
-lo que Discord reconoce, como juegos).
+a compartir se elige en el **selector de Discord en la PC**. Desde el celular se comparten directo solo los
+**juegos que Discord reconoce**; con cualquier otra ventana, o con la pantalla completa, Discord abre su selector
+en la PC y ahí se elige (Discord no deja hacerlo desde otra app).
+
+### Temperatura de CPU y GPU
+
+Windows no da la temperatura del procesador por sí solo. Para verla en el celular, dejá abierto uno de estos
+(gratis):
+
+- **LibreHardwareMonitor**: abrilo como administrador y listo.
+- **HWiNFO**: en *Settings* activá **Shared Memory Support** y dejalo abierto en modo *Sensors-only*.
+
+Sin ninguno de los dos, los widgets de CPU y GPU muestran solo el uso.
+
+### Sin internet en el celular
+
+Si el celular no tiene internet (datos apagados o Wi-Fi sin salida), la app usa el de la PC para las noticias,
+el clima y las actualizaciones, mientras esté conectada (por cable o por Wi-Fi).
 
 ### Mod de Minecraft
 

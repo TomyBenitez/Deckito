@@ -35,6 +35,8 @@ const SCOPES: &[&str] =
 const LINGER: Duration = Duration::from_secs(60);
 const CHAT_MAX: usize = 40;
 const FRAME_MAX: usize = 8 * 1024 * 1024;
+/// Cuánto se espera a que Discord empiece a compartir una app antes de suponer que abrió su selector.
+const SHARE_WAIT: Duration = Duration::from_millis(3500);
 
 // ---------- configuración y token ----------
 
@@ -252,7 +254,17 @@ struct State {
     channels: HashMap<String, (String, i64)>,
     chat: Option<(String, String, Vec<Value>)>,
     apps: Vec<(u32, String)>,
+    /// App que se pidió compartir directo y cuándo: si Discord no empieza enseguida, es que no la
+    /// reconoce como juego y abrió su selector.
+    pending_share: Option<(String, Instant)>,
+    /// Por nombre de app: true = Discord la comparte directo, false = pide elegir en la PC.
+    share_direct: HashMap<String, bool>,
     last_sent: String,
+}
+
+/// Lo que sobrevive a una reconexión con Discord.
+fn keep(st: &mut State) -> State {
+    State { last_sent: std::mem::take(&mut st.last_sent), share_direct: std::mem::take(&mut st.share_direct), ..Default::default() }
 }
 
 fn avatar_url(user: &Value) -> Option<String> {
@@ -386,7 +398,7 @@ async fn run(tx: broadcast::Sender<String>, shared: Arc<Mutex<Shared>>, mut cmds
             continue;
         };
         let Some(pipe) = open_pipe().await else {
-            st = State { last_sent: std::mem::take(&mut st.last_sent), ..Default::default() };
+            st = keep(&mut st);
             st.set("not_running", "Discord no está abierto en la PC.");
             st.publish(&tx, &shared);
             wait_or_cmd(&mut cmds, &mut may_prompt, Duration::from_secs(5)).await;
@@ -396,7 +408,7 @@ async fn run(tx: broadcast::Sender<String>, shared: Arc<Mutex<Shared>>, mut cmds
         st.publish(&tx, &shared);
         let res = session(pipe, &cfg, &mut st, &tx, &shared, &mut cmds, &mut may_prompt).await;
         // Lo de los chats no sobrevive a la conexión.
-        st = State { last_sent: std::mem::take(&mut st.last_sent), ..Default::default() };
+        st = keep(&mut st);
         match res {
             Ok(()) => st.set("idle", ""),
             Err(e) => {
@@ -555,6 +567,21 @@ async fn session_inner(
                     return Ok(());
                 }
                 // Cambios de quién está en el canal: se relee el canal (como mucho cada 0,7 s), y cada 15 s por las dudas.
+                // Se pidió compartir una app y Discord no empezó: no la toma como juego y abrió su
+                // selector. Traerlo adelante y avisar (y recordarlo para la lista).
+                if let Some((name, at)) = st.pending_share.clone() {
+                    if st.sharing == Some(true) {
+                        st.pending_share = None;
+                    } else if at.elapsed() > SHARE_WAIT {
+                        st.pending_share = None;
+                        st.share_direct.insert(name.clone(), false);
+                        show_discord();
+                        let _ = tx.send(json!({ "t": "discord_error", "msg": format!(
+                            "Discord solo comparte directo los juegos que reconoce. Elegí «{name}» o la pantalla en el selector que se abrió en la PC."
+                        ) }).to_string());
+                        send_apps(st, tx);
+                    }
+                }
                 if dirty || last_refresh.elapsed() > Duration::from_secs(15) {
                     dirty = false;
                     last_refresh = Instant::now();
@@ -584,6 +611,11 @@ fn on_event(v: &Value, st: &mut State, tx: &broadcast::Sender<String>, dirty: &m
         "SCREENSHARE_STATE_UPDATE" => {
             let active = d["active"].as_bool();
             st.sharing = active;
+            if active == Some(true) {
+                if let Some((name, _)) = st.pending_share.take() {
+                    st.share_direct.insert(name, true);
+                }
+            }
             st.share_name = if active == Some(true) {
                 d["application"]["name"].as_str().map(String::from).or_else(|| {
                     let pid = d["pid"].as_u64()? as u32;
@@ -749,10 +781,8 @@ async fn on_cmd(
             show_discord();
         }
         "apps" => {
-            let apps = tokio::task::spawn_blocking(windows_apps).await.unwrap_or_default();
-            let list: Vec<Value> = apps.iter().map(|(pid, name)| json!({ "pid": pid, "name": name })).collect();
-            st.apps = apps;
-            let _ = tx.send(json!({ "t": "discord_apps", "apps": list }).to_string());
+            st.apps = tokio::task::spawn_blocking(windows_apps).await.unwrap_or_default();
+            send_apps(st, tx);
         }
         "share" | "share_app" | "share_stop" => {
             if !st.can_share {
@@ -769,14 +799,18 @@ async fn on_cmd(
             }
             let args = if action == "share_app" {
                 let pid = cmd["pid"].as_u64().unwrap_or(0) as u32;
-                if !st.apps.iter().any(|(p, _)| *p == pid) {
+                let Some((_, name)) = st.apps.iter().find(|(p, _)| *p == pid) else {
                     return Err("Esa app ya no está en la lista".into());
-                }
+                };
+                st.pending_share = Some((name.clone(), Instant::now()));
                 json!({ "pid": pid })
             } else {
                 json!({})
             };
-            c.request("TOGGLE_SCREENSHARE", args, None, Duration::from_secs(10)).await?;
+            if let Err(e) = c.request("TOGGLE_SCREENSHARE", args, None, Duration::from_secs(10)).await {
+                st.pending_share = None;
+                return Err(e);
+            }
             if action == "share" {
                 // El selector de Discord aparece dentro de su ventana: traerla adelante.
                 show_discord();
@@ -788,6 +822,17 @@ async fn on_cmd(
         _ => {}
     }
     Ok(())
+}
+
+/// Programas para compartir, con lo que ya se sabe de cada uno: `direct` true = Discord lo
+/// comparte directo (juego), false = abre el selector en la PC, null = no se probó.
+fn send_apps(st: &State, tx: &broadcast::Sender<String>) {
+    let list: Vec<Value> = st
+        .apps
+        .iter()
+        .map(|(pid, name)| json!({ "pid": pid, "name": name, "direct": st.share_direct.get(name) }))
+        .collect();
+    let _ = tx.send(json!({ "t": "discord_apps", "apps": list }).to_string());
 }
 
 /// Trae la ventana de Discord adelante: su `Update.exe --processStart` muestra la que ya está abierta.

@@ -5,7 +5,7 @@
 
 mod iracing;
 mod r3e;
-mod shm;
+pub mod shm;
 
 use std::collections::VecDeque;
 

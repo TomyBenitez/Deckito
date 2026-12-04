@@ -6,7 +6,8 @@
 //!   - `/`     panel web: estado en vivo, QR para vincular y editor de la grilla.
 //!   - `/api/layouts` (GET/PUT), `/api/layouts/default` (GET), `/api/pair` (GET), `/api/pair/qr.svg`,
 //!     `/api/pair/reset` (POST), `/api/theme` (GET/PUT: tema de la app, se manda en el acto).
-//! - 0.0.0.0:8766 (Wi-Fi): solo `/ws`, con TLS (certificado propio) y token. Ver `pair.rs`.
+//!   - `/fetch?url=` internet de la PC para el celular (ver fetch.rs).
+//! - 0.0.0.0:8766 (Wi-Fi): solo `/ws` y `/fetch`, con TLS (certificado propio) y token. Ver `pair.rs`.
 //! - Cada 2 s revisa los procesos y avisa al celular si cambia el modo (escritorio, iRacing, R3E, Minecraft).
 //! - Cada 1 s manda CPU/GPU/RAM/red (solo en escritorio y con celulares conectados).
 //!
@@ -37,6 +38,10 @@ mod news;
 mod theme;
 mod update;
 mod tray;
+mod temps;
+mod battery;
+mod hidbat;
+mod fetch;
 
 use std::{
     collections::HashMap,
@@ -50,7 +55,7 @@ use axum::{
     body::Bytes,
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        RawQuery, State,
+        Query, RawQuery, State,
     },
     http::{header, HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
@@ -134,7 +139,7 @@ struct Shared {
 /// Cuánto dura un {"t":"watch"} si el celular no lo repite (la app lo manda cada 2 s).
 const WATCH_TTL: Duration = Duration::from_secs(5);
 /// Lo que un celular puede pedir que se calcule.
-const WATCHABLE: &[&str] = &["pc", "media", "procs", "claude", "discord"];
+const WATCHABLE: &[&str] = &["pc", "media", "procs", "claude", "discord", "batteries"];
 
 /// ¿Algún celular está mirando estos datos?
 fn watching(shared: &Mutex<Shared>, what: &str) -> bool {
@@ -257,6 +262,7 @@ async fn main() {
     }
     tokio::spawn(pc_stats_loop(tx.clone(), shared.clone()));
     tokio::spawn(procs::procs_loop(tx.clone(), shared.clone()));
+    tokio::spawn(battery::battery_loop(tx.clone(), shared.clone()));
     tokio::spawn(claude::poll_loop(tx.clone(), shared.clone()));
     if !has("--no-update") {
         tokio::spawn(update::run_loop());
@@ -304,6 +310,7 @@ async fn main() {
         .route("/api/claude", post(post_claude))
         .route("/api/discord", get(get_discord).put(put_discord))
         .route("/favicon.ico", get(favicon))
+        .route("/fetch", get(local_fetch))
         .with_state(state);
 
     // Sin Nagle: cada mensaje chico sale en el acto (la telemetría no espera a juntar paquetes).
@@ -384,7 +391,7 @@ async fn start_lan(state: AppState, pairing: Arc<Mutex<pair::Pairing>>, lan_port
         }
     };
     println!("Wi-Fi: wss://<ip de la PC>:{lan_port}/ws (con token)");
-    let app = Router::new().route("/ws", get(lan_ws_handler)).with_state(state);
+    let app = Router::new().route("/ws", get(lan_ws_handler)).route("/fetch", get(lan_fetch)).with_state(state);
     tokio::spawn(async move {
         let _ = axum::serve(pair::TlsListener { tcp, acceptor }, app).await;
     });
@@ -396,21 +403,50 @@ async fn lan_ws_handler(
     RawQuery(query): RawQuery,
     State(state): State<AppState>,
 ) -> Response {
-    let Some(pairing) = &state.pairing else { return forbidden() };
-    // Token en `Authorization: Bearer …` (la app) o en `?t=…`.
+    if let Err(r) = lan_auth(&headers, query.as_deref(), &state) {
+        return r;
+    }
+    ws.on_upgrade(move |socket| client(socket, state, false))
+}
+
+/// Token de la vinculación en `Authorization: Bearer …` (la app) o en `?t=…`.
+fn lan_auth(headers: &HeaderMap, query: Option<&str>, state: &AppState) -> Result<(), Response> {
+    let Some(pairing) = &state.pairing else { return Err(forbidden()) };
     let given = headers
         .get(header::AUTHORIZATION)
         .and_then(|h| h.to_str().ok())
         .and_then(|h| h.strip_prefix("Bearer "))
         .map(str::to_string)
-        .or_else(|| {
-            query?.split('&').find_map(|kv| kv.strip_prefix("t=").map(str::to_string))
-        })
+        .or_else(|| query?.split('&').find_map(|kv| kv.strip_prefix("t=").map(str::to_string)))
         .unwrap_or_default();
     if !pairing.lock().unwrap().token_ok(&given) {
-        return (StatusCode::UNAUTHORIZED, "token inválido: volvé a escanear el QR").into_response();
+        return Err((StatusCode::UNAUTHORIZED, "token inválido: volvé a escanear el QR").into_response());
     }
-    ws.on_upgrade(move |socket| client(socket, state, false))
+    Ok(())
+}
+
+/// Internet de la PC para el celular por Wi-Fi (ver fetch.rs).
+async fn lan_fetch(
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+    Query(q): Query<HashMap<String, String>>,
+    State(state): State<AppState>,
+) -> Response {
+    if let Err(r) = lan_auth(&headers, query.as_deref(), &state) {
+        return r;
+    }
+    let Some(url) = q.get("url") else { return StatusCode::BAD_REQUEST.into_response() };
+    fetch::get(url.clone(), &headers).await
+}
+
+/// Internet de la PC para el celular por USB. `X-Deckito` hace que un navegador tenga que pedir
+/// permiso (preflight) antes, y el agente no se lo da: solo la app llega.
+async fn local_fetch(headers: HeaderMap, Query(q): Query<HashMap<String, String>>, State(state): State<AppState>) -> Response {
+    if !allowed(&headers, state.port) || !headers.contains_key("x-deckito") {
+        return forbidden();
+    }
+    let Some(url) = q.get("url") else { return StatusCode::BAD_REQUEST.into_response() };
+    fetch::get(url.clone(), &headers).await
 }
 
 async fn get_pair(headers: HeaderMap, State(state): State<AppState>) -> Response {
@@ -560,6 +596,7 @@ async fn pc_stats_loop(tx: broadcast::Sender<String>, shared: Arc<Mutex<Shared>>
         }
 
         let g = gpu.get_or_insert_with(gpu::Gpu::new).as_mut().and_then(|g| g.read());
+        let temps = temps::get();
         // La primera vez solo se toma la muestra de base.
         let cpu_pct = match cpu.as_mut() {
             Some(c) => c.usage(),
@@ -577,6 +614,8 @@ async fn pc_stats_loop(tx: broadcast::Sender<String>, shared: Arc<Mutex<Shared>>
             vram_total: g.as_ref().map(|g| g.vram_total),
             net_rx: (rx as f64 / secs) as u64,
             net_tx: (txb as f64 / secs) as u64,
+            cpu_temp: temps.cpu,
+            gpu_temp: temps.gpu,
         };
         let _ = tx.send(msg.to_json());
     }

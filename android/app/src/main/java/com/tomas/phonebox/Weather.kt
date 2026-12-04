@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
@@ -39,9 +40,10 @@ data class WeatherInfo(
 
 /**
  * Clima para el widget "weather": ubicación aproximada del celular (permiso de ubicación
- * aproximada, se pide recién al tocar el widget) + Open-Meteo (gratis, sin clave). La ubicación
- * se manda redondeada a 2 decimales (~1 km). Se actualiza cada 15 min mientras el widget está en
- * pantalla; si falla, reintenta al minuto.
+ * aproximada, se pide al tocar el widget) + Open-Meteo (gratis, sin clave). La ubicación se manda
+ * redondeada a 2 decimales (~1 km). Sin permiso, con la ubicación apagada o si no aparece (adentro,
+ * sin servicios de Google), se usa la ciudad que da la IP (geojs.io). Se actualiza cada 15 min
+ * mientras el widget está en pantalla; si falla, reintenta al minuto.
  */
 object WeatherRepo {
     private const val FRESH_MS = 15 * 60_000L
@@ -54,7 +56,7 @@ object WeatherRepo {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
-    private val http by lazy { OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build() }
+    private val http by lazy { OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).addInterceptor(PcNet).build() }
     private val main = Handler(Looper.getMainLooper())
     private var busy = false
     private var lastTry = 0L
@@ -62,58 +64,99 @@ object WeatherRepo {
     fun hasPermission(ctx: Context) =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** Actualiza si hace falta. Hilo principal. */
-    fun refreshIfStale(ctx: Context) {
+    /** ¿La ubicación del celular está prendida? */
+    fun locationEnabled(ctx: Context): Boolean {
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        return runCatching { LocationManagerCompat.isLocationEnabled(lm) }.getOrDefault(true)
+    }
+
+    /**
+     * Actualiza si hace falta. Hilo principal. Con permiso y ubicación prendida usa la del celular;
+     * si no (o si no la consigue), la aproximada por la IP de la conexión, así el clima anda igual.
+     */
+    fun refreshIfStale(ctx: Context, force: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
         val cur = _state.value
-        if (busy || !hasPermission(ctx)) return
-        if (cur != null && now - cur.at < FRESH_MS) return
-        if (lastTry != 0L && now - lastTry < RETRY_MS) return
+        if (busy) return
+        if (!force && cur != null && now - cur.at < FRESH_MS) return
+        if (!force && lastTry != 0L && now - lastTry < RETRY_MS) return
         busy = true
         lastTry = now
         val app = ctx.applicationContext
+        if (!hasPermission(app) || !locationEnabled(app)) {
+            byIp(app)
+            return
+        }
         locate(app) { loc ->
-            if (loc == null) {
-                busy = false
-                _error.value = "Sin ubicación: activala en el celular"
-            } else {
-                fetch(app, loc)
-            }
+            if (loc == null) byIp(app) else fetch(app, loc.latitude, loc.longitude, null)
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun locate(ctx: Context, done: (Location?) -> Unit) {
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER)
-        val last = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+        // "fused" (Android 12+) es el que usa Google: rápido y anda adentro de la casa.
+        val fused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) listOf(LocationManager.FUSED_PROVIDER) else emptyList()
+        val all = fused + listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER)
+        val last = all.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
         // Para el clima alcanza con una ubicación de las últimas 3 horas.
         if (last != null && System.currentTimeMillis() - last.time < 3 * 3600_000L) {
             done(last)
             return
         }
-        val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-            .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
-        if (provider == null) {
-            done(last)
-            return
-        }
-        var finished = false
-        val finish = { l: Location? ->
-            if (!finished) {
-                finished = true
-                done(l ?: last)
+        // Se prueban de a uno: si uno no contesta (p. ej. "red" sin servicios de Google), el siguiente.
+        val providers = (fused + listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER))
+            .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        fun attempt(i: Int) {
+            if (i >= providers.size) {
+                done(last)
+                return
             }
+            var finished = false
+            val signal = CancellationSignal()
+            val finish = { l: Location? ->
+                if (!finished) {
+                    finished = true
+                    if (l != null) done(l) else attempt(i + 1)
+                }
+            }
+            runCatching {
+                LocationManagerCompat.getCurrentLocation(lm, providers[i], signal, ContextCompat.getMainExecutor(ctx)) { finish(it) }
+            }.onFailure { finish(null) }
+            main.postDelayed({
+                signal.cancel()
+                finish(null)
+            }, if (providers[i] == LocationManager.GPS_PROVIDER) 25_000 else 10_000)
         }
-        val signal = CancellationSignal()
-        LocationManagerCompat.getCurrentLocation(lm, provider, signal, ContextCompat.getMainExecutor(ctx)) { finish(it) }
-        main.postDelayed({
-            signal.cancel()
-            finish(null)
-        }, 20_000)
+        attempt(0)
     }
 
-    private fun fetch(ctx: Context, loc: Location) {
+    /** Ubicación aproximada (ciudad) por la IP pública. Si el celular no tiene internet, va por la PC (PcNet). */
+    private fun byIp(ctx: Context) {
+        http.newCall(Request.Builder().url("https://get.geojs.io/v1/ip/geo.json").build()).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = failed(ctx)
+
+            override fun onResponse(call: Call, response: Response) {
+                val o = response.use { r -> if (r.isSuccessful) runCatching { JSONObject(r.body!!.string()) }.getOrNull() else null }
+                val lat = o?.optString("latitude")?.toDoubleOrNull()
+                val lon = o?.optString("longitude")?.toDoubleOrNull()
+                if (lat == null || lon == null) failed(ctx) else fetch(ctx, lat, lon, o.optString("city").ifBlank { null })
+            }
+        })
+    }
+
+    private fun failed(ctx: Context) {
+        main.post {
+            busy = false
+            _error.value = if (hasPermission(ctx) && !locationEnabled(ctx)) "Activá la ubicación del celular" else "No se pudo bajar el clima"
+        }
+    }
+
+    private fun fetch(ctx: Context, latitude: Double, longitude: Double, cityHint: String?) {
+        val loc = Location("ip").apply {
+            this.latitude = latitude
+            this.longitude = longitude
+        }
         val lat = String.format(Locale.US, "%.2f", loc.latitude)
         val lon = String.format(Locale.US, "%.2f", loc.longitude)
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
@@ -130,7 +173,7 @@ object WeatherRepo {
             // Hilo de OkHttp: acá también se busca el nombre de la ciudad (Geocoder bloquea).
             override fun onResponse(call: Call, response: Response) {
                 val info = response.use { r -> if (r.isSuccessful) runCatching { parse(r.body!!.string()) }.getOrNull() else null }
-                val city = if (info != null) cityName(ctx, loc) else null
+                val city = if (info != null) cityHint ?: cityName(ctx, loc) else null
                 main.post {
                     busy = false
                     if (info == null) {
