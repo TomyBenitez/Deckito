@@ -21,6 +21,10 @@ pub struct Telemetry {
     pub rpm: f32,
     pub rpm_max: f32,
     pub shift_rpm: f32,
+    /// Luces de cambio del auto (iRacing): primera luz, todas prendidas, parpadeo. Cambian con la marcha.
+    pub sl_first: Option<f32>,
+    pub sl_last: Option<f32>,
+    pub sl_blink: Option<f32>,
     pub speed: f32,
     pub water: Option<f32>,
     pub oil: Option<f32>,
@@ -31,6 +35,41 @@ pub struct Telemetry {
     pub lap: Option<f32>,
     pub best: Option<f32>,
     pub pos: Option<i32>,
+    /// Incidentes propios y límite de la sesión (None = sin límite).
+    pub inc: Option<i32>,
+    pub inc_limit: Option<i32>,
+    /// Pedales 0–1 y ABS actuando.
+    pub thr: Option<f32>,
+    pub brk: Option<f32>,
+    pub abs: Option<bool>,
+    /// Autos al costado (irsdk_CarLeftRight): 0 apagado, 1 libre, 2 izq., 3 der., 4 ambos, 5 dos izq., 6 dos der.
+    pub lr: Option<i32>,
+    /// Auto más cercano adelante y atrás en la pista.
+    pub ahead: Option<Rel>,
+    pub behind: Option<Rel>,
+}
+
+/// Otro auto en la pista: segundos hasta él, número, nombre, posición y vueltas de diferencia
+/// (+1 = te lleva una vuelta, -1 = vos le llevás una).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rel {
+    pub gap: f32,
+    pub name: String,
+    pub num: String,
+    pub pos: Option<i32>,
+    pub laps: i32,
+}
+
+impl Rel {
+    fn json(&self) -> serde_json::Value {
+        json!({
+            "gap": ((self.gap as f64) * 10.0).round() / 10.0,
+            "name": self.name,
+            "num": self.num,
+            "pos": self.pos,
+            "laps": self.laps,
+        })
+    }
 }
 
 impl Telemetry {
@@ -47,6 +86,9 @@ impl Telemetry {
             "rpm": r(self.rpm, 0),
             "rpm_max": r(self.rpm_max, 0),
             "shift_rpm": r(self.shift_rpm, 0),
+            "sl_first": ro(self.sl_first, 0),
+            "sl_last": ro(self.sl_last, 0),
+            "sl_blink": ro(self.sl_blink, 0),
             "speed": r(self.speed, 1),
             "water": ro(self.water, 1),
             "oil": ro(self.oil, 1),
@@ -56,6 +98,14 @@ impl Telemetry {
             "lap": self.lap.map(lap_time),
             "best": self.best.map(lap_time),
             "pos": self.pos,
+            "inc": self.inc,
+            "inc_limit": self.inc_limit,
+            "thr": self.thr.map(|v| (v.clamp(0.0, 1.0) * 100.0).round() as i32),
+            "brk": self.brk.map(|v| (v.clamp(0.0, 1.0) * 100.0).round() as i32),
+            "abs": self.abs,
+            "lr": self.lr,
+            "ahead": self.ahead.as_ref().map(Rel::json),
+            "behind": self.behind.as_ref().map(Rel::json),
         })
         .to_string()
     }

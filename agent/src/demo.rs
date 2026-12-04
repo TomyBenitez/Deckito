@@ -69,6 +69,7 @@ async fn race(tx: broadcast::Sender<String>) {
         }
         let speed = rpm / RPM_MAX * (45.0 + gear as f64 * 42.0);
         let lap = t % 102.0;
+        let lr = [1, 2, 1, 3, 4, 1, 5][(t / 3.0) as usize % 7];
 
         let msg = json!({
             "t": "race",
@@ -76,6 +77,9 @@ async fn race(tx: broadcast::Sender<String>) {
             "rpm": rpm.round(),
             "rpm_max": RPM_MAX,
             "shift_rpm": SHIFT,
+            "sl_first": 6200.0,
+            "sl_last": SHIFT,
+            "sl_blink": SHIFT + 150.0,
             "speed": speed.round(),
             "water": 88.0 + (t / 20.0).sin() * 6.0,
             "oil": 104.0 + (t / 25.0).sin() * 8.0,
@@ -84,7 +88,16 @@ async fn race(tx: broadcast::Sender<String>) {
             "delta": (t / 3.0).sin() * 0.4,
             "lap": lap_time(lap),
             "best": "1:41.900",
-            "pos": 3
+            "pos": 3,
+            "inc": (t / 15.0) as i32 % 20,
+            "inc_limit": 17,
+            // Frena cada 6 s un segundo y medio; si no, acelera.
+            "thr": if t % 6.0 < 1.5 { 0 } else { ((t % 6.0 - 1.5) * 60.0).min(100.0) as i32 },
+            "brk": if t % 6.0 < 1.5 { (100.0 - (t % 6.0) * 55.0).max(10.0) as i32 } else { 0 },
+            "abs": t % 6.0 < 0.4,
+            "lr": lr,
+            "ahead": {"gap": ((1.2 + (t / 5.0).sin()) * 10.0).round() / 10.0, "name": "Max Rossi", "num": "44", "pos": 2, "laps": 0},
+            "behind": {"gap": ((0.8 + (t / 7.0).cos() * 0.5) * 10.0).round() / 10.0, "name": "Lucía Pérez", "num": "7", "pos": 4, "laps": -1}
         });
         let _ = tx.send(msg.to_string());
     }
