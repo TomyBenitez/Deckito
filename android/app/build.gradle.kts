@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -16,9 +19,23 @@ android {
         versionName = "0.1.0"
     }
 
+    // Clave de las versiones publicadas: FUERA del repo, en %USERPROFILE%\.deckito\release.properties
+    // (storeFile, storePassword, keyAlias, keyPassword). Sin ese archivo el APK de release sale sin firmar.
+    val releaseProps = File(System.getProperty("user.home"), ".deckito/release.properties")
+    val releaseSigning = if (releaseProps.isFile) {
+        val p = Properties().apply { releaseProps.inputStream().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = file(p.getProperty("storeFile"))
+            storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias")
+            keyPassword = p.getProperty("keyPassword")
+        }
+    } else null
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = releaseSigning
         }
     }
     compileOptions {

@@ -3,6 +3,21 @@
 Son dos partes: el **agente** en la PC (Windows 10/11) y la **app** en el celular (Android 5.0 o más nuevo).
 El mod de Minecraft es opcional.
 
+## La forma fácil: bajarlo listo
+
+En [**Releases**](https://github.com/TomyBenitez/Deckito/releases/latest) están los tres archivos ya compilados:
+
+| Archivo | Dónde va |
+|---|---|
+| `deckito.exe` | En la PC. Doble clic y listo (seguí con [Usarlo](#usarlo)) |
+| `deckito-<versión>.apk` | En el celular. Abrilo desde Descargas; Android te pide permitir "instalar apps desconocidas" para el navegador o el administrador de archivos |
+| `deckito-minecraft-fabric-<versión>.jar` | En la carpeta `mods` de Minecraft (opcional, ver [Mod de Minecraft](#mod-de-minecraft)) |
+
+> Windows puede mostrar **"Windows protegió su PC"** porque el `.exe` no está firmado por una empresa:
+> **Más información → Ejecutar de todas formas**.
+
+Después seguí con [Conectarla con la PC](#conectarla-con-la-pc). Si preferís compilar todo vos, seguí leyendo.
+
 ---
 
 ## 1. PC: el agente

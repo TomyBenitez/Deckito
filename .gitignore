@@ -28,3 +28,6 @@ mods/minecraft-fabric/run/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Archivos para los Releases de GitHub
+dist/
