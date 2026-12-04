@@ -83,7 +83,6 @@ internal fun McWidget(id: String, d: McData) {
         "effects" -> Tile("EFECTOS") { Effects(d.effects) }
         "skin" -> Tile(null) { LiveSkin(d.slim) }
         "time" -> Tile("HORA DEL JUEGO") { GameTime(d) }
-        "saturation" -> Tile("SATURACIÓN") { Saturation(d) }
         "light" -> Tile("LUZ") { Light(d) }
         "speed" -> Tile("VELOCIDAD") { Speed(d) }
         "death" -> Tile("ÚLTIMA MUERTE") { Death(d) }
@@ -95,7 +94,7 @@ internal fun McWidget(id: String, d: McData) {
 @Composable
 private fun NoData() = AutoText("–", Modifier.fillMaxSize(0.6f), TextDim)
 
-// ---------- hora, saturación, luz, velocidad, muerte ----------
+// ---------- hora, luz, velocidad, muerte ----------
 
 @Composable
 private fun GameTime(d: McData) {
@@ -110,16 +109,6 @@ private fun GameTime(d: McData) {
         AutoText("%d:%02d".format(clock / 60, clock % 60), Modifier.weight(2f).fillMaxWidth(), if (night) Accent else TextMain)
         AutoText(listOfNotNull(d.day?.let { "Día ${it + 1}" }, weather).joinToString(" · "),
             Modifier.weight(1f).fillMaxWidth(), TextDim, FontWeight.Normal, mono = false)
-    }
-}
-
-@Composable
-private fun Saturation(d: McData) {
-    val sat = d.sat ?: return NoData()
-    Column(Modifier.fillMaxSize()) {
-        AutoText(fmt(sat, 1), Modifier.weight(2f).fillMaxWidth(), Warn)
-        Box(Modifier.weight(0.6f).fillMaxWidth(), contentAlignment = Alignment.Center) { Bar(sat / 20f, Warn, height = 6.dp) }
-        AutoText("comida ${d.food}/20", Modifier.weight(1f).fillMaxWidth(), TextDim, FontWeight.Normal, mono = false)
     }
 }
 

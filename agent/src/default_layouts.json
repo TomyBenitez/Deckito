@@ -1,8 +1,9 @@
 {
-  "version": 2,
+  "version": 3,
   "aspect": 2.22,
   "pages": [
     {"id": "desktop",   "name": "Inicio"},
+    {"id": "news",      "name": "Noticias"},
     {"id": "shortcuts", "name": "Accesos"},
     {"id": "processes", "name": "Procesos"},
     {"id": "claude",    "name": "Claude"},
@@ -11,6 +12,12 @@
     {"id": "minecraft", "name": "Minecraft"}
   ],
   "screens": {
+    "news": {
+      "cols": 12, "rows": 6,
+      "widgets": [
+        {"w": "news", "x": 0, "y": 0, "cw": 12, "ch": 6}
+      ]
+    },
     "shortcuts": {
       "cols": 12, "rows": 6,
       "widgets": [

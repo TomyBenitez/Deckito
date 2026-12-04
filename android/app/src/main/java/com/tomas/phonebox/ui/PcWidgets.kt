@@ -57,6 +57,7 @@ internal fun PcWidget(id: String, state: AppState) {
         "claude_week" -> return Tile("CLAUDE · SEMANA") { ClaudeWindowView(state.claude?.week, state.claude, weekly = true) }
         "discord" -> return Tile(null) { DiscordPanel(state.discord) }
         "discord_call" -> return Tile(null) { DiscordCallBar(state.discord) }
+        "news" -> return Tile(null) { NewsPanel(state.newsFeeds) }
     }
     val pc = state.pc ?: return Tile(null) { AutoText("Esperando datos de la PC…", Modifier.fillMaxSize(0.8f), TextDim, FontWeight.Normal, mono = false) }
     val history = state.pcHistory

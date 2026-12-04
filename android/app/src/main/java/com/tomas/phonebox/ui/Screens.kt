@@ -155,27 +155,58 @@ private fun visiblePages(state: AppState): List<Page> =
     state.pages.filter { p -> !p.hidden && (p.game == null || p.game == state.mode.screen) }
         .ifEmpty { listOf(Page("desktop", "Inicio")) }
 
+/**
+ * Las pantallas son un carrusel: el pager tiene las pantallas repetidas [LOOPS] veces y arranca en el medio,
+ * así después de la última viene la primera (y antes de la primera, la última).
+ */
+private const val LOOPS = 1000
+
+private fun loopCount(n: Int) = if (n > 1) n * LOOPS else n
+
+/** Qué pantalla real muestra la página [v] del pager. */
+private fun realPage(v: Int, n: Int) = if (n > 0) Math.floorMod(v, n) else 0
+
+/** La página del pager que muestra la pantalla [i] más cerca de [from] (para animar por el camino corto). */
+private fun nearestPage(from: Int, i: Int, n: Int): Int {
+    if (n <= 1) return i
+    val base = from - Math.floorMod(from, n) + i
+    return listOf(base - n, base, base + n)
+        .filter { it in 0 until loopCount(n) }
+        .minByOrNull { kotlin.math.abs(it - from) }
+        ?: (LOOPS / 2 * n + i)
+}
+
 @Composable
 private fun Content(state: AppState) {
     val pages = visiblePages(state)
     val latest by rememberUpdatedState(pages)
-    val pager = rememberPagerState { latest.size }
+    val pager = rememberPagerState(initialPage = if (pages.size > 1) LOOPS / 2 * pages.size else 0) {
+        loopCount(latest.size)
+    }
     // Pantalla en la que está el usuario (por id: la lista cambia cuando se abre o cierra un juego).
     var currentId by rememberSaveable { mutableStateOf(pages.first().id) }
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.collect { i -> latest.getOrNull(i)?.let { currentId = it.id } }
+        snapshotFlow { pager.settledPage }.collect { v ->
+            latest.getOrNull(realPage(v, latest.size))?.let { currentId = it.id }
+        }
     }
     // Si se agrega o saca una pantalla, quedarse en la misma (no en la que caiga en ese lugar).
     LaunchedEffect(pages.map { it.id }) {
+        val n = pages.size
         val i = pages.indexOfFirst { it.id == currentId }
-        if (i >= 0 && i != pager.currentPage) pager.scrollToPage(i)
-        else if (i < 0) pages.indexOfFirst { it.id == "desktop" }.takeIf { it >= 0 }?.let { pager.animateScrollToPage(it) }
+        val cur = pager.currentPage
+        if (i >= 0) {
+            if (realPage(cur, n) != i || cur >= loopCount(n)) pager.scrollToPage(nearestPage(cur, i, n))
+        } else {
+            pages.indexOfFirst { it.id == "desktop" }.takeIf { it >= 0 }
+                ?.let { pager.animateScrollToPage(nearestPage(cur, it, n)) }
+        }
     }
     // Se abrió un juego: ir a su pantalla (después se puede deslizar a otra).
     LaunchedEffect(state.mode) {
         val game = state.mode.screen.takeIf { state.mode != Mode.DESKTOP } ?: return@LaunchedEffect
         val i = latest.indexOfFirst { it.id == game }
-        if (i >= 0) pager.animateScrollToPage(i)
+        if (i >= 0) pager.animateScrollToPage(nearestPage(pager.currentPage, i, latest.size))
     }
     // Pedirle al agente lo que usa la pantalla a la vista (estadísticas, música, procesos).
     val send = LocalSend.current
@@ -190,10 +221,11 @@ private fun Content(state: AppState) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = { latest.getOrNull(it)?.id ?: it }) { i ->
-            latest.getOrNull(i)?.let { PageContent(it, state) }
+        // Clave = página del pager (no el id): con 2 pantallas, la misma aparece cada 2 páginas.
+        HorizontalPager(pager, Modifier.fillMaxSize()) { v ->
+            latest.getOrNull(realPage(v, latest.size))?.let { PageContent(it, state) }
         }
-        if (pages.size > 1) PageDots(pages, pager.currentPage, pager.currentPageOffsetFraction)
+        if (pages.size > 1) PageDots(pages, realPage(pager.currentPage, pages.size), pager.currentPageOffsetFraction)
     }
 }
 
@@ -223,7 +255,9 @@ private fun BoxScope.PageDots(pages: List<Page>, current: Int, offset: Float) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             pages.forEachIndexed { i, _ ->
                 // El punto de la pantalla actual se estira mientras se desliza.
-                val near = (1f - kotlin.math.abs(i - (current + offset))).coerceIn(0f, 1f)
+                // Distancia circular: de la última a la primera también se estira.
+                val d = kotlin.math.abs(i - (current + offset))
+                val near = (1f - minOf(d, pages.size - d)).coerceIn(0f, 1f)
                 Box(
                     Modifier
                         .size(width = (5 + 9 * near).dp, height = 5.dp)
