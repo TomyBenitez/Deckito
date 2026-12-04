@@ -104,10 +104,15 @@
       <h3>Vincular celular</h3>
       <img id="qr" alt="QR de vinculación">
       <p class="hint">Abrí la app Deckito y tocá <b>Escanear QR</b>. El celular tiene que estar en la misma red Wi-Fi.
-        Por USB no hace falta: <code>adb reverse tcp:8765 tcp:8765</code>.</p>
+        Por cable no hace falta: con el panel abierto y el celular en <b>Celular por USB</b>, se conecta y se vincula solo.</p>
       <p class="hint" id="hosts"></p>
       <button class="btn" id="repair">Generar código nuevo</button>
     </div>
+    <h3>Celular por USB</h3>
+    <div id="usb"><p class="hint" style="margin:0">…</p></div>
+    <p class="hint" style="margin:6px 0 24px">Conectá el celular con el cable para instalarle la app (o actualizarla) desde acá.
+      Necesita la <b>Depuración USB</b>: Ajustes → Acerca del teléfono → tocá 7 veces <i>Número de compilación</i> →
+      Opciones de desarrollador → Depuración USB.</p>
     <h3>Pantallas</h3>
     <div class="pages" id="pages"></div>
     <button class="btn" id="addPage">+ Nueva pantalla</button>
@@ -762,6 +767,74 @@ $('dcReset').onclick = async () => {
 };
 setInterval(loadDiscord, 3000);
 
+// ---------- celular por USB ----------
+let usbBusy = false;
+async function usbPost(body) {
+  const r = await fetch('/api/usb', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+  if (r && !r.ok) alert(await r.text());
+  loadUsb();
+}
+function usbBtn(text, onclick, title = '') {
+  const b = document.createElement('button');
+  b.className = 'btn';
+  b.textContent = text;
+  b.title = title;
+  b.onclick = onclick;
+  return b;
+}
+async function loadUsb() {
+  if (usbBusy || document.hidden) return;
+  usbBusy = true;
+  const u = await fetch('/api/usb').then((r) => r.json()).catch(() => null);
+  usbBusy = false;
+  const box = $('usb');
+  if (!u) return;
+  box.innerHTML = '';
+  const p = (html, cls = 'hint') => { const e = document.createElement('p'); e.className = cls; e.style.margin = '0 0 6px'; e.innerHTML = html; box.appendChild(e); return e; };
+  if (u.adb === 'missing' || u.adb === 'error' || u.adb === 'downloading') {
+    if (u.adb === 'downloading') return p('Bajando las herramientas de Android (adb, ~7 MB)…');
+    p(u.adb === 'error' ? `No se pudo preparar: ${esc(u.msg || '')}` : 'Para ver el celular por cable, Deckito necesita las herramientas de Android de Google (adb, ~7 MB). Se bajan una sola vez.');
+    box.appendChild(usbBtn('Preparar', () => { box.innerHTML = '<p class="hint" style="margin:0">Bajando adb (~7 MB)…</p>'; usbPost({ action: 'setup' }); }));
+    return;
+  }
+  if (!u.devices.length) return p('No hay ningún celular conectado con la depuración USB activada.');
+  for (const d of u.devices) {
+    const row = document.createElement('div');
+    row.className = 'sc';
+    row.style.flexWrap = 'wrap';
+    const via = { usb: 'USB', wifi: 'Wi-Fi (depuración)', emulador: 'emulador' }[d.kind] ?? d.kind;
+    let st;
+    if (d.state === 'unauthorized') st = '⚠ Aceptá «¿Permitir depuración USB?» en el celular';
+    else if (d.state !== 'device') st = `Estado: ${esc(d.state)}`;
+    else if (d.busy) st = esc(d.busy);
+    else if (!d.installed) st = 'No tiene Deckito';
+    else if (u.apk && d.installed !== u.apk && newerVer(u.apk, d.installed)) st = `Deckito ${esc(d.installed)} · hay ${esc(u.apk)}`;
+    else st = `Deckito ${esc(d.installed)} ✓`;
+    row.innerHTML = `<span class="dot" style="background:var(--line)">📱</span><span class="nm">${esc(d.model)}<br><span class="kd">${via} · ${st}</span></span>`;
+    if (d.state === 'device' && !d.busy) {
+      const btns = document.createElement('span');
+      btns.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap';
+      const label = !d.installed ? 'Instalar app' : (u.apk && newerVer(u.apk, d.installed) ? 'Actualizar app' : 'Reinstalar app');
+      btns.appendChild(usbBtn(label, () => usbPost({ action: 'install', serial: d.serial }), `Baja la versión ${u.apk ?? 'última'} de GitHub y la instala`));
+      if (d.installed) btns.appendChild(usbBtn('Abrir', () => usbPost({ action: 'open', serial: d.serial })));
+      if (d.result && !d.result.ok && /firmada distinto/.test(d.result.msg)) {
+        btns.appendChild(usbBtn('Reinstalar (borra la app)', () => {
+          if (confirm('Se desinstala la app del celular (se pierde la vinculación y el diseño elegido en el celular) y se instala la versión publicada. ¿Seguir?')) usbPost({ action: 'reinstall', serial: d.serial });
+        }));
+      }
+      row.appendChild(btns);
+    }
+    box.appendChild(row);
+    if (d.result) p(esc(d.result.msg)).style.color = d.result.ok ? 'var(--good)' : 'var(--bad)';
+  }
+}
+function newerVer(a, b) {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+setInterval(loadUsb, 3000);
+
 // ---------- actualizaciones ----------
 function showUpdate(u) {
   if (!u) return;
@@ -798,6 +871,7 @@ window.addEventListener('focus', loadSettings);
   loadSettings();
   loadDiscord();
   loadUpdate();
+  loadUsb();
   fetch('/api/theme').then((r) => r.json()).then((t) => { theme = t; renderThemes(); }).catch(() => renderThemes());
   [layouts, defaults] = await Promise.all([
     fetch('/api/layouts').then((r) => r.json()),

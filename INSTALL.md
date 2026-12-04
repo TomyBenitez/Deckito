@@ -30,9 +30,17 @@ Desde el panel armás las pantallas, los accesos directos y el diseño. Los camb
 
 ## 3. Celular
 
+**Opción A: desde el celular.**
 1. Pasá el `.apk` al celular (o bajalo directo desde el celular) y abrilo desde **Descargas**.
 2. Android te pide permitir **"instalar apps desconocidas"** para el navegador o el administrador de archivos:
    permitilo y tocá **Instalar**. La app se llama **Deckito**.
+
+**Opción B: con el cable, desde el panel de la PC.**
+1. En el celular activá la **Depuración USB**: Ajustes → Acerca del teléfono → tocá 7 veces **Número de
+   compilación** → Opciones de desarrollador → **Depuración USB** (en Xiaomi/POCO también **Instalar vía USB**).
+2. Conectá el cable y aceptá **¿Permitir depuración USB?** en el celular.
+3. En el panel, sección **Celular por USB**: la primera vez tocá **Preparar** (baja las herramientas de Android,
+   unos 7 MB) y después **Instalar app**. Se instala, se abre y queda conectada por el cable, sin escanear nada.
 
 ## 4. Conectar el celular con la PC
 
