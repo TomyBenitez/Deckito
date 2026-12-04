@@ -32,6 +32,7 @@ mod protocol;
 mod race;
 mod shortcuts;
 mod startup;
+mod news;
 mod theme;
 mod tray;
 
@@ -120,6 +121,8 @@ struct Shared {
     watch: HashMap<String, Instant>,
     /// Accesos directos (los define el panel).
     shortcuts: Vec<shortcuts::Shortcut>,
+    /// Fuentes de noticias (las define el panel; las baja el celular).
+    news: Vec<news::Feed>,
     /// Íconos de los accesos de apps ya calculados, por id (mensaje {"t":"sc_icon"} completo).
     sc_icons: HashMap<String, String>,
     /// Íconos de los procesos por nombre ({"t":"proc_icon"}); `None` = no tiene (no se reintenta).
@@ -223,6 +226,7 @@ async fn main() {
         last_mod: claude::load().map(|m| ("claude".to_string(), m)).into_iter().collect(),
         watch: HashMap::new(),
         shortcuts: shortcuts::load(),
+        news: news::load(),
         sc_icons: HashMap::new(),
         proc_icons: HashMap::new(),
     }));
@@ -276,6 +280,7 @@ async fn main() {
         .route("/api/theme", get(get_theme).put(put_theme))
         .route("/api/shortcuts", get(get_shortcuts).put(put_shortcuts))
         .route("/api/apps", get(get_apps))
+        .route("/api/news", get(get_news).put(put_news))
         .route("/api/claude", post(post_claude))
         .route("/api/discord", get(get_discord).put(put_discord))
         .route("/favicon.ico", get(favicon))
@@ -620,6 +625,7 @@ async fn client(mut socket: WebSocket, state: AppState, usb: bool) {
         initial.push(layouts_msg(&s.layouts));
         initial.push(theme::msg(&s.theme));
         initial.push(shortcuts::msg(&s.shortcuts));
+        initial.push(news::msg(&s.news));
         initial.extend(s.sc_icons.values().cloned());
         initial.extend(s.proc_icons.values().flatten().cloned());
         initial.extend(s.textures.values().cloned());
@@ -717,6 +723,12 @@ fn from_phone(state: &AppState, text: &str) {
     } else if t == "launch" {
         if let Some(id) = v["id"].as_str() {
             shortcuts::launch(&state.shared, &state.media, id);
+        }
+    } else if t == "open_url" {
+        // Noticia tocada en el celular: solo páginas web (http/https), en el navegador de la PC.
+        if let Some(url) = v["url"].as_str().filter(|u| news::is_web_url(u)) {
+            println!("Abrir: {url}");
+            shortcuts::shell_open(url.to_string());
         }
     } else if t == "theme_set" {
         // Tema elegido en el celular: se guarda y se manda a los demás (y al panel).
@@ -858,6 +870,16 @@ fn fill_layout_defaults(s: &str) -> String {
         }
         v["version"] = serde_json::json!(2);
     }
+    // Versión 3: pantalla de noticias, después de Inicio.
+    if v["version"].as_i64().unwrap_or(1) < 3 {
+        if let Some(pages) = v["pages"].as_array_mut() {
+            if !pages.iter().any(|p| p["id"] == "news") {
+                let at = pages.iter().position(|p| p["id"] == "desktop").map_or(0, |i| i + 1);
+                pages.insert(at, serde_json::json!({ "id": "news", "name": "Noticias" }));
+            }
+        }
+        v["version"] = serde_json::json!(3);
+    }
     v.to_string()
 }
 
@@ -986,6 +1008,33 @@ async fn put_shortcuts(headers: HeaderMap, State(state): State<AppState>, body: 
         let _ = state.tx.send(shortcuts::msg(&s.shortcuts));
     }
     shortcuts::refresh_icons(state.tx.clone(), state.shared.clone());
+    StatusCode::NO_CONTENT.into_response()
+}
+
+// ---------- noticias ----------
+
+async fn get_news(headers: HeaderMap, State(state): State<AppState>) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    json_response(serde_json::to_string(&state.shared.lock().unwrap().news).unwrap_or_default())
+}
+
+/// Guarda las fuentes que arma el panel y se las manda a los celulares.
+async fn put_news(headers: HeaderMap, State(state): State<AppState>, body: Bytes) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let feeds = match serde_json::from_slice::<serde_json::Value>(&body).map_err(|e| e.to_string()).and_then(|v| news::validate(&v)) {
+        Ok(f) => f,
+        Err(e) => return (StatusCode::BAD_REQUEST, e).into_response(),
+    };
+    if let Err(e) = news::save(&feeds) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, format!("no se pudo guardar: {e}")).into_response();
+    }
+    let mut s = state.shared.lock().unwrap();
+    let _ = state.tx.send(news::msg(&feeds));
+    s.news = feeds;
     StatusCode::NO_CONTENT.into_response()
 }
 

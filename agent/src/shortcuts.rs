@@ -169,6 +169,11 @@ pub fn launch(shared: &Mutex<Shared>, media: &mpsc::Sender<crate::media::Cmd>, i
         "steam" => format!("steam://rungameid/{}", s.target),
         _ => s.target.clone(),
     };
+    shell_open(target);
+}
+
+/// Abre algo como Win+R (programa, carpeta, página…). El que llama valida qué se abre.
+pub fn shell_open(target: String) {
     // ShellExecute puede tardar (y usa COM): hilo aparte, que se termina al abrir.
     let _ = std::thread::Builder::new().name("abrir".into()).stack_size(512 * 1024).spawn(move || {
         use windows::core::{w, HSTRING};

@@ -180,7 +180,7 @@ data class Page(val id: String, val name: String, val hidden: Boolean = false) {
 }
 
 val DEFAULT_PAGES = listOf(
-    Page("desktop", "Inicio"), Page("shortcuts", "Accesos"), Page("processes", "Procesos"),
+    Page("desktop", "Inicio"), Page("news", "Noticias"), Page("shortcuts", "Accesos"), Page("processes", "Procesos"),
     Page("claude", "Claude"), Page("discord", "Discord"), Page("race", "Carreras"), Page("minecraft", "Minecraft"),
 )
 
@@ -310,6 +310,8 @@ data class AppState(
     val procs: Procs? = null,
     val procKilled: ProcKilled? = null,
     val shortcuts: List<Shortcut> = emptyList(),
+    /** Fuentes de noticias del panel (null = el agente no las mandó: versión vieja). */
+    val newsFeeds: List<NewsFeed>? = null,
     val claude: ClaudeUsage? = null,
     val discord: DiscordData = DiscordData(),
     val pc: PcStats? = null,
@@ -488,6 +490,15 @@ fun parseShortcuts(o: JSONObject): List<Shortcut> {
             add(Shortcut(s.optString("id"), s.optString("name"), s.optString("kind"), color, s.optString("img").takeIf { it.startsWith("https://") }, s.optString("icon").ifEmpty { null }))
         }
     }
+}
+
+/** Fuente de noticias: link de un diario/blog o su RSS. `name` vacío = el título del feed. */
+data class NewsFeed(val url: String, val name: String)
+
+fun parseNewsFeeds(o: JSONObject): List<NewsFeed> {
+    val a = o.optJSONArray("feeds") ?: return emptyList()
+    return List(a.length()) { k -> a.getJSONObject(k).let { NewsFeed(it.optString("url"), it.optString("name")) } }
+        .filter { it.url.startsWith("http://") || it.url.startsWith("https://") }
 }
 
 fun parseClaude(o: JSONObject): ClaudeUsage {

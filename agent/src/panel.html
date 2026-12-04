@@ -130,6 +130,14 @@
       <button class="btn" id="scAddBtn">Agregar acceso</button>
     </div>
     <p class="hint" style="margin:4px 0 24px">Van en el widget «Accesos directos». Un toque en el celular lo abre en la PC.</p>
+    <h3>Noticias</h3>
+    <div id="nwList"></div>
+    <div class="scAdd">
+      <input id="nwUrl" placeholder="Link del diario, blog o RSS (lanacion.com.ar, …)" autocomplete="off">
+      <div class="two"><input id="nwName" placeholder="Nombre (opcional)"><button class="btn" id="nwAdd" style="flex:none">Agregar</button></div>
+    </div>
+    <p class="hint" style="margin:4px 0 24px">Van en el widget «Noticias». Las baja el celular (busca solo el RSS de la página);
+      tocar una noticia la abre en el navegador de la PC.</p>
     <h3>Diseño de la app</h3>
     <div class="themes" id="themes"></div>
     <label class="switch"><input type="checkbox" id="light"> <span>Modo claro</span></label>
@@ -164,7 +172,7 @@ const $ = (id) => document.getElementById(id);
 
 // Pantallas de juegos: solo aparecen en el celular con el juego abierto y tienen sus propios widgets.
 const GAME = { race: 'con iRacing / RaceRoom', minecraft: 'con Minecraft' };
-const DEFAULT_PAGES = ['desktop', 'shortcuts', 'processes', 'claude', 'discord', 'race', 'minecraft'];
+const DEFAULT_PAGES = ['desktop', 'news', 'shortcuts', 'processes', 'claude', 'discord', 'race', 'minecraft'];
 // id → [nombre, ancho, alto] por defecto al agregarlo
 const WIDGETS = {
   general: {
@@ -175,6 +183,7 @@ const WIDGETS = {
     shortcuts: ['Accesos directos', 12, 6], processes: ['Procesos', 12, 6],
     claude: ['Uso de Claude', 12, 6], claude_5h: ['Claude · 5 horas', 6, 6], claude_week: ['Claude · semana', 6, 6],
     discord: ['Discord', 12, 6], discord_call: ['Discord · llamada', 6, 2],
+    news: ['Noticias', 6, 6],
   },
   race: {
     shift_lights: ['Luces de cambio', 12, 1], rpm_bar: ['Barra de RPM', 12, 1], gear: ['Marcha', 4, 3],
@@ -188,7 +197,7 @@ const WIDGETS = {
     armor_pts: ['Armadura (puntos)', 6, 1], xp: ['Nivel', 4, 1], fps: ['FPS', 2, 1],
     armor: ['Armadura (durabilidad)', 6, 2], held: ['Mano', 2, 1], offhand: ['Mano secundaria', 2, 1],
     effects: ['Efectos de poción', 3, 2],
-    time: ['Hora del juego y clima', 3, 2], saturation: ['Saturación', 2, 2], light: ['Luz (spawn de mobs)', 2, 2],
+    time: ['Hora del juego y clima', 3, 2], light: ['Luz (spawn de mobs)', 2, 2],
     speed: ['Velocidad', 2, 2], death: ['Última muerte', 4, 1],
   },
 };
@@ -661,6 +670,53 @@ $('scAddBtn').onclick = () => {
 // La lista de programas se busca recién cuando se va a usar.
 $('scPick').onfocus = () => { if (!installed) scKindChanged(); };
 
+// ---------- noticias ----------
+let news = [];
+async function loadNews() {
+  news = await fetch('/api/news').then((r) => r.json()).catch(() => []);
+  renderNews();
+}
+function renderNews() {
+  const box = $('nwList');
+  box.innerHTML = news.length ? '' : '<p class="hint" style="margin:0 0 6px">Todavía no hay fuentes.</p>';
+  news.forEach((f, i) => {
+    let host = f.url;
+    try { host = new URL(f.url).hostname.replace(/^www\./, ''); } catch {}
+    const row = document.createElement('div');
+    row.className = 'sc';
+    row.title = f.url;
+    row.innerHTML = `<span class="dot" style="background:var(--line)">📰</span>
+      <span class="nm">${esc(f.name || host)}<br><span class="kd">${esc(host)}</span></span>
+      <span class="pg" style="border:0;padding:0;background:none">
+        <button class="ic" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button>
+        <button class="ic" title="Bajar" ${i === news.length - 1 ? 'disabled' : ''}>▼</button>
+        <button class="ic" title="Sacar">×</button></span>`;
+    const [up, down, del] = row.querySelectorAll('.ic');
+    up.onclick = () => { news.splice(i - 1, 0, news.splice(i, 1)[0]); saveNews(); };
+    down.onclick = () => { news.splice(i + 1, 0, news.splice(i, 1)[0]); saveNews(); };
+    del.onclick = () => { news.splice(i, 1); saveNews(); };
+    box.appendChild(row);
+  });
+}
+async function saveNews() {
+  renderNews();
+  const r = await fetch('/api/news', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(news) });
+  if (!r.ok) { alert('No se pudo guardar: ' + await r.text()); loadNews(); }
+}
+$('nwAdd').onclick = () => {
+  let url = $('nwUrl').value.trim();
+  if (!url) return;
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  try { new URL(url); } catch { return alert('Ese link no parece válido.'); }
+  if (news.some((f) => f.url === url)) return alert('Esa fuente ya está.');
+  if (news.length >= 20) return alert('Máximo 20 fuentes.');
+  const name = $('nwName').value.trim().slice(0, 40);
+  news.push(name ? { url, name } : { url });
+  $('nwUrl').value = $('nwName').value = '';
+  saveNews();
+};
+$('nwUrl').onkeydown = (e) => { if (e.key === 'Enter') $('nwAdd').click(); };
+
 // ---------- configuración ----------
 async function loadSettings() {
   const s = await fetch('/api/settings').then((r) => r.json()).catch(() => null);
@@ -716,6 +772,7 @@ window.addEventListener('focus', loadSettings);
   select(layouts.pages.find((p) => !p.hidden)?.id ?? layouts.pages[0].id);
   connect();
   loadShortcuts();
+  loadNews();
 })();
 </script>
 </body>
