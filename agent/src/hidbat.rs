@@ -18,8 +18,14 @@
 //! - **Corsair VOID / HS** (auriculares): página FFC5 uso 0001, se manda `C9 64` y contesta el
 //!   report 0x64: byte 2 = % (bit 7 = batería baja), byte 4 = estado (1–2 normal, 3 cargando,
 //!   0/4 apagado). (HeadsetControl, `corsair_void.c`.)
+//! - **GameSir** (joysticks con receptor: Nova Lite 2 = 3537:1098 en modo XInput): página FF7A,
+//!   reports de 65 bytes con id 0. Se manda `00 01 01 00…`; contesta un frame con byte 1 = 01 y
+//!   byte 19 = % (0xFF = cargando, sin %). El receptor también manda solo frames `F4 00` (se
+//!   ignoran). Sin respuesta = joystick apagado. (AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection y
+//!   ferloom/Wireless-Device-Battery-Monitor #826.)
 //!
 //! Probado en la PC de Tomás: K1NG Pro (3554:F5D5) 80 %, Eisa Pro (3554:FA09) 95 %.
+//! GameSir Nova Lite 2 (3537:1098): 31 %.
 //! Logitech y Corsair: sin probar con el equipo real (marcos verificados contra las fuentes).
 //! Un mouse quieto se duerme y no contesta: se muestra el último valor conocido (hasta 2 h).
 
@@ -42,6 +48,7 @@ const COMPX_VIDS: &[u16] = &[0x3554, 0x373B, 0x260D, 0x33E4, 0x37B0];
 const AULA: &[(u16, u16)] = &[(0x3554, 0xFA09), (0x3554, 0xFB40), (0x41E4, 0x2001), (0x41E4, 0x2004), (0x258A, 0x01BB)];
 const LOGITECH: u16 = 0x046D;
 const CORSAIR: u16 = 0x1B1C;
+const GAMESIR: u16 = 0x3537;
 /// Auriculares Corsair con el protocolo VOID (además, cualquiera cuyo nombre diga "void").
 const CORSAIR_VOID: &[u16] = &[
     0x1B27, 0x1B23, 0x1B2A, 0x0A14, 0x0A16, 0x0A17, 0x0A1A, 0x0A1C, 0x0A38, 0x0A4F, 0x0A51, 0x0A52, 0x0A55, 0x0A56,
@@ -49,6 +56,9 @@ const CORSAIR_VOID: &[u16] = &[
 
 /// No preguntar más seguido que esto (cada pedido despierta al dispositivo y gasta batería).
 const MIN_EVERY: Duration = Duration::from_secs(120);
+/// Joysticks: preguntar no los despierta (o están prendidos o no contestan), así que se mira más
+/// seguido para que aparezcan enseguida al prenderlos.
+const MIN_EVERY_GAMEPAD: Duration = Duration::from_secs(20);
 /// Último valor que contestó cada dispositivo: se muestra mientras duerme.
 const KEEP: Duration = Duration::from_secs(2 * 3600);
 
@@ -58,6 +68,7 @@ enum Family {
     Aula,
     Logitech,
     Corsair,
+    GameSir,
 }
 
 /// Lo que contestó un dispositivo.
@@ -68,6 +79,8 @@ pub enum Got {
     Asleep,
     /// Apagado o desconectado: no se muestra.
     Off,
+    /// Cargando sin decir cuánto: queda el último % conocido, marcado como cargando.
+    Charging,
     /// Nada (no se sabe): queda el último valor.
     Nothing,
 }
@@ -235,6 +248,31 @@ fn corsair_name(product: &str) -> String {
     }
 }
 
+fn gamesir_parse(r: &[u8]) -> Got {
+    if r.len() < 20 || r[1] != 0x01 {
+        return Got::Nothing;
+    }
+    match r[19] {
+        0xFF => Got::Charging,
+        v @ 0..=100 => Got::Level(v, false),
+        _ => Got::Nothing,
+    }
+}
+
+/// Nombre del producto del receptor ("GameSir-Nova Lite 2" → tal cual), o uno genérico (en modo
+/// XInput el receptor se presenta como "XBOX 360 For Windows").
+fn gamesir_name(product: &str) -> String {
+    let s = product.trim();
+    let low = s.to_lowercase();
+    if s.is_empty() || ["receiver", "dongle", "xbox", "controller"].iter().any(|w| low.contains(w)) {
+        "Joystick GameSir".into()
+    } else if s.to_lowercase().starts_with("gamesir") {
+        s.to_string()
+    } else {
+        format!("GameSir {s}")
+    }
+}
+
 fn family(d: &Dev) -> Option<(Family, &'static str)> {
     let vendor = matches!(d.page, 0xFF02 | 0xFF04) && d.usage == 0x0002;
     let aula = AULA.contains(&(d.vid, d.pid));
@@ -250,6 +288,8 @@ fn family(d: &Dev) -> Option<(Family, &'static str)> {
         && (CORSAIR_VOID.contains(&d.pid) || d.product.to_lowercase().contains("void"))
     {
         Some((Family::Corsair, "headphones"))
+    } else if d.vid == GAMESIR && d.page == 0xFF7A && d.out_len >= 65 && d.in_len >= 20 {
+        Some((Family::GameSir, "gamepad"))
     } else {
         None
     }
@@ -268,7 +308,8 @@ pub fn scan() -> Vec<Reading> {
             continue;
         }
         present.push(ckey.clone());
-        if c.asked.get(&ckey).is_some_and(|t| t.elapsed() < MIN_EVERY) {
+        let every = if fam == Family::GameSir { MIN_EVERY_GAMEPAD } else { MIN_EVERY };
+        if c.asked.get(&ckey).is_some_and(|t| t.elapsed() < every) {
             continue;
         }
         c.asked.insert(ckey.clone(), Instant::now());
@@ -286,6 +327,12 @@ pub fn scan() -> Vec<Reading> {
                 kind: None,
                 got: imp::query_corsair(&d.path, d.out_len, d.in_len),
             }],
+            Family::GameSir => vec![Answer {
+                sub: 0,
+                name: Some(gamesir_name(&d.product)),
+                kind: None,
+                got: imp::query_gamesir(&d.path, d.out_len, d.in_len),
+            }],
         };
         let now = Instant::now();
         for a in answers {
@@ -298,6 +345,12 @@ pub fn scan() -> Vec<Reading> {
                 }
                 Got::Asleep => {
                     c.known.entry(key).or_insert(Known { name: a.name, kind, level: None, charging: false, at: now });
+                }
+                Got::Charging => {
+                    let old = c.known.get(&key);
+                    let level = old.and_then(|k| k.level);
+                    let name = a.name.or_else(|| old.and_then(|k| k.name.clone()));
+                    c.known.insert(key, Known { name, kind, level, charging: true, at: now });
                 }
                 Got::Off => {
                     c.known.remove(&key);
@@ -344,7 +397,7 @@ pub struct Dev {
 
 #[cfg(windows)]
 mod imp {
-    use super::{aula_parse, aula_req, compx_ok, compx_req, corsair_parse, logi_answers, logi_kind, logi_name, logi_req, volt_pct, Answer, Dev, Got};
+    use super::{aula_parse, aula_req, compx_ok, compx_req, corsair_parse, gamesir_parse, logi_answers, logi_kind, logi_name, logi_req, volt_pct, Answer, Dev, Got};
     use std::time::{Duration, Instant};
     use windows::core::PCWSTR;
     use windows::Win32::Devices::DeviceAndDriverInstallation::{
@@ -403,11 +456,12 @@ mod imp {
                 let known = super::COMPX_VIDS.contains(&vid)
                     || super::AULA.iter().any(|(v, _)| *v == vid)
                     || vid == super::LOGITECH
-                    || vid == super::CORSAIR;
+                    || vid == super::CORSAIR
+                    || vid == super::GAMESIR;
                 if !known {
                     continue;
                 }
-                let Some((caps, product)) = caps(&path, vid == super::CORSAIR) else { continue };
+                let Some((caps, product)) = caps(&path, vid == super::CORSAIR || vid == super::GAMESIR) else { continue };
                 out.push(Dev {
                     path,
                     vid,
@@ -657,6 +711,21 @@ mod imp {
         }
         Got::Nothing
     }
+
+    /// GameSir: `00 01 01 00…` (65 bytes) → frame con byte 1 = 01. Sin respuesta = apagado.
+    pub fn query_gamesir(path: &str, out_len: u16, in_len: u16) -> Got {
+        let Some(d) = Hid::open(path) else { return Got::Nothing };
+        let mut q = vec![0u8; (out_len as usize).max(65)];
+        q[1] = 0x01;
+        q[2] = 0x01;
+        if !d.write(&q) {
+            return Got::Nothing;
+        }
+        match d.read_until((in_len as usize).max(65), Instant::now() + Duration::from_millis(1500), |r| r.len() >= 20 && r[1] == 0x01) {
+            Some(r) => gamesir_parse(&r),
+            None => Got::Off,
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -677,6 +746,9 @@ mod imp {
     pub fn query_corsair(_: &str, _: u16, _: u16) -> Got {
         Got::Nothing
     }
+    pub fn query_gamesir(_: &str, _: u16, _: u16) -> Got {
+        Got::Nothing
+    }
 }
 
 #[cfg(test)]
@@ -694,6 +766,33 @@ mod tests {
         assert_eq!(aula_req(0)[19], 0x5D);
         let kb = [0x13, 0x4A, 0x01, 0x00, 0x02, 0x5F, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC0];
         assert_eq!(aula_parse(&kb), Some((95, false)));
+    }
+
+    #[test]
+    fn gamesir() {
+        // Frames de ferloom/Wireless-Device-Battery-Monitor #826 (3537:1098).
+        let bat = [0x00, 0x01, 0xC1, 0x77, 0xAB, 0x55, 0x03, 0x01, 0, 0, 0, 0x28, 0, 0, 0, 0, 0, 0x04, 0x02, 0x16, 0x00];
+        assert_eq!(gamesir_parse(&bat), Got::Level(22, false));
+        let mut cable = bat;
+        cable[19] = 0xFF;
+        assert_eq!(gamesir_parse(&cable), Got::Charging);
+        let status = [0x00, 0xF4, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x16, 0];
+        assert_eq!(gamesir_parse(&status), Got::Nothing);
+        assert_eq!(gamesir_name("GameSir-Nova Lite 2"), "GameSir-Nova Lite 2");
+        assert_eq!(gamesir_name("2.4G Receiver"), "Joystick GameSir");
+        assert_eq!(gamesir_name("XBOX 360 For Windows"), "Joystick GameSir");
+    }
+
+    /// Prueba a mano con el joystick prendido: `cargo test --release gamesir_real -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn gamesir_real() {
+        for d in imp::list().iter().filter(|d| d.vid == GAMESIR) {
+            println!("{:04x}:{:04x} página {:04X} uso {:04X} in {} out {} «{}» → {:?}", d.vid, d.pid, d.page, d.usage, d.in_len, d.out_len, d.product, family(d));
+        }
+        for r in scan() {
+            println!("{} [{}]: {:?} cargando={}", r.name, r.kind, r.level, r.charging);
+        }
     }
 
     #[test]

@@ -55,8 +55,8 @@ internal fun BatteryList(list: List<DeviceBattery>?) {
         items(list, key = { it.name }) { d ->
             val level = d.level
             val color = when {
-                level == null -> TextDim
                 d.charging -> Good
+                level == null -> TextDim
                 level <= 15 -> Bad
                 level <= 30 -> Warn
                 else -> Accent
@@ -69,7 +69,11 @@ internal fun BatteryList(list: List<DeviceBattery>?) {
                         Text(d.name, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(
-                            if (level == null) "dormido · movelo" else (if (d.charging) "⚡ " else "") + "$level%",
+                            when {
+                                level != null -> (if (d.charging) "⚡ " else "") + "$level%"
+                                d.charging -> "⚡ cargando"
+                                else -> "dormido · movelo"
+                            },
                             color = color, fontSize = if (level == null) 13.sp else 15.sp, fontWeight = FontWeight.Bold,
                         )
                     }
