@@ -1,6 +1,22 @@
 package com.tomas.phonebox.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.rotate
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +50,49 @@ private fun icon(kind: String) = when (kind) {
     "watch" -> "⌚"
     "speaker" -> "🔊"
     else -> "🎧"
+}
+
+/**
+ * ↻ al lado del título: el agente lee en el acto (también los receptores 2.4 GHz). Gira hasta que
+ * llega la lista (como mucho 6 s).
+ */
+@Composable
+internal fun BatteryRefresh(list: List<DeviceBattery>?) {
+    val send = LocalSend.current
+    var since by remember { mutableLongStateOf(0L) }
+    val spinning = since != 0L
+    // Llegó la lista: se deja de girar (no antes de 0,6 s, para que se vea que hizo algo).
+    LaunchedEffect(list) {
+        if (since != 0L) {
+            delay((600 - (System.currentTimeMillis() - since)).coerceAtLeast(0))
+            since = 0L
+        }
+    }
+    LaunchedEffect(since) {
+        if (since != 0L) {
+            delay(6000)
+            since = 0L
+        }
+    }
+    val angle by if (spinning) {
+        rememberInfiniteTransition(label = "refresh").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(800, easing = LinearEasing)), label = "angle",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+    Box(
+        Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .clickable(enabled = !spinning) {
+                since = System.currentTimeMillis()
+                send("""{"t":"batteries_refresh"}""")
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("↻", color = if (spinning) Accent else TextDim, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.rotate(angle))
+    }
 }
 
 /**

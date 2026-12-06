@@ -8,34 +8,47 @@
 //!
 //! Solo trabaja mientras algún celular mira el widget ({"t":"watch","what":["batteries"]}): lee al
 //! empezar a mirar y cada 30 s, y manda {"t":"batteries","list":[{name,level,kind,charging}]} si cambió.
+//! El botón ↻ del widget manda {"t":"batteries_refresh"}: se lee en el acto, también los receptores
+//! 2.4 GHz aunque se les haya preguntado hace poco (como mucho cada 3 s).
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, Notify};
 
 use crate::Shared;
 
 const EVERY: Duration = Duration::from_secs(30);
+
+static REFRESH: Notify = Notify::const_new();
+
+/// Leer ya (botón ↻ del celular).
+pub fn refresh() {
+    REFRESH.notify_one();
+}
 
 pub async fn battery_loop(tx: broadcast::Sender<String>, shared: Arc<Mutex<Shared>>) {
     let mut tick = tokio::time::interval(Duration::from_secs(2));
     let mut last_scan: Option<Instant> = None;
     let mut last = String::new();
     loop {
-        tick.tick().await;
+        let forced = tokio::select! {
+            _ = tick.tick() => false,
+            _ = REFRESH.notified() => true,
+        };
         if tx.receiver_count() == 0 || !crate::watching(&shared, "batteries") {
             last_scan = None; // al volver a mirar, se lee en el acto
             continue;
         }
-        if last_scan.is_some_and(|t| t.elapsed() < EVERY) {
+        if !forced && last_scan.is_some_and(|t| t.elapsed() < EVERY) {
             continue;
         }
         last_scan = Some(Instant::now());
-        let list = tokio::task::spawn_blocking(scan).await.unwrap_or_default();
+        let list = tokio::task::spawn_blocking(move || scan(forced)).await.unwrap_or_default();
         let m = json!({ "t": "batteries", "list": list }).to_string();
-        if m != last {
+        // Pedido a mano: se manda aunque no haya cambiado (el celular deja de girar el botón).
+        if m != last || forced {
             shared.lock().unwrap().last_mod.insert("batteries".into(), m.clone());
             let _ = tx.send(m.clone());
             last = m;
@@ -43,7 +56,7 @@ pub async fn battery_loop(tx: broadcast::Sender<String>, shared: Arc<Mutex<Share
     }
 }
 
-fn scan() -> Vec<Value> {
+fn scan(forced: bool) -> Vec<Value> {
     let mut out = Vec::new();
     if let Some((level, charging)) = imp::own_battery() {
         out.push(json!({ "name": "Esta PC", "level": level, "kind": "pc", "charging": charging }));
@@ -56,7 +69,7 @@ fn scan() -> Vec<Value> {
         out.push(json!({ "name": name, "level": level, "kind": kind(&name), "charging": false }));
     }
     // Receptores 2.4 GHz con protocolo propio (ver hidbat.rs).
-    for r in crate::hidbat::scan() {
+    for r in crate::hidbat::scan(forced) {
         out.push(json!({ "name": r.name, "level": r.level, "kind": r.kind, "charging": r.charging }));
     }
     out
