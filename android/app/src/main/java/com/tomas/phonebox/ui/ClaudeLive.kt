@@ -210,7 +210,10 @@ private fun Bubble(who: String, text: String, mine: Boolean) {
             .padding(horizontal = 10.dp, vertical = 7.dp),
     ) {
         Text(who, color = if (mine) TextDim else ClaudeOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text(text, color = TextMain, fontSize = 14.sp)
+        // Claude responde en markdown: negritas, código, listas… sin los asteriscos.
+        val codeBg = TextMain.copy(alpha = 0.10f)
+        val styled = androidx.compose.runtime.remember(text, codeBg) { markdown(text, ClaudeOrange, codeBg) }
+        Text(styled, color = TextMain, fontSize = 14.sp)
     }
 }
 
