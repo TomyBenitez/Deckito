@@ -92,7 +92,7 @@ internal fun BoxScope.UpdateBanner() {
 }
 
 @Composable
-private fun Msg(text: String, warn: Boolean = false) {
+internal fun Msg(text: String, warn: Boolean = false) {
     Text(
         text, color = if (warn) Warn else TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium,
         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 420.dp).padding(end = 6.dp),
@@ -100,7 +100,7 @@ private fun Msg(text: String, warn: Boolean = false) {
 }
 
 @Composable
-private fun Pill(text: String, primary: Boolean = true, onClick: () -> Unit) {
+internal fun Pill(text: String, primary: Boolean = true, onClick: () -> Unit) {
     Text(
         text, color = if (primary) androidx.compose.ui.graphics.Color.White else TextMain, fontSize = 14.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.clip(RoundedCornerShape(50))

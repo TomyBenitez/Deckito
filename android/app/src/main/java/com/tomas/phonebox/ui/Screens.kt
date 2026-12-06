@@ -75,11 +75,14 @@ class Actions(val scan: () -> Unit, val forget: () -> Unit, val send: (String) -
 fun DeckitoApp(state: AppState, textures: Map<String, ImageBitmap>, actions: Actions, liveView: StateFlow<LiveFrame?>) {
     var menu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
+    var carePicker by remember { mutableStateOf(false) }
+    ScreenCare(state)
     val scheme = if (T.light) lightColorScheme(primary = Accent) else darkColorScheme(primary = Accent)
     MaterialTheme(colorScheme = scheme) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .trackTouches()
                 // Toque largo en cualquier lado: menú de conexión y diseño.
                 .pointerInput(Unit) { detectTapGestures(onLongPress = { menu = true }) }
         ) {
@@ -91,10 +94,21 @@ fun DeckitoApp(state: AppState, textures: Map<String, ImageBitmap>, actions: Act
                 LocalScreenSize provides screen,
             ) {
                 WallpaperBackground(Modifier.fillMaxSize())
-                if (state.connected) Content(state) else Disconnected(state, actions)
+                // Pixel shift: el contenido (no el fondo, que no tiene bordes fijos) se corre de a poco.
+                val shift = rememberPixelShift()
+                Box(Modifier.fillMaxSize().offset(shift.x, shift.y)) {
+                    if (state.connected) Content(state) else Disconnected(state, actions)
+                }
                 UpdateBanner()
-                if (menu) ConnectionMenu(state, actions, design = { menu = false; picker = true }) { menu = false }
+                Box(Modifier.fillMaxSize()) { ChargeBanner() }
+                DimOverlay()
+                if (menu) ConnectionMenu(
+                    state, actions,
+                    design = { menu = false; picker = true },
+                    care = { menu = false; carePicker = true },
+                ) { menu = false }
                 if (picker) ThemePicker { picker = false }
+                if (carePicker) CarePicker { carePicker = false }
             }
         }
     }
@@ -127,7 +141,7 @@ private fun Disconnected(state: AppState, actions: Actions) {
 }
 
 @Composable
-private fun ConnectionMenu(state: AppState, actions: Actions, design: () -> Unit, close: () -> Unit) {
+private fun ConnectionMenu(state: AppState, actions: Actions, design: () -> Unit, care: () -> Unit, close: () -> Unit) {
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Deckito") },
@@ -155,6 +169,7 @@ private fun ConnectionMenu(state: AppState, actions: Actions, design: () -> Unit
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = design) { Text("Diseño y colores") }
+                    OutlinedButton(onClick = care) { Text("Pantalla y batería") }
                     if (!dev) OutlinedButton(onClick = {
                         val s = up
                         if (s is AppUpdater.State.Available) {
@@ -240,8 +255,10 @@ private fun Content(state: AppState) {
     // Pedirle al agente lo que usa la pantalla a la vista (estadísticas, música, procesos).
     val send = LocalSend.current
     val needs = widgetNeeds(state.layouts[currentId]?.widgets?.map { it.w }.orEmpty())
-    LaunchedEffect(needs) {
-        if (needs.isEmpty()) return@LaunchedEffect
+    // Atenuada (ahorro de energía): no pedir nada; al despertar se vuelve a pedir en el acto.
+    val dimmed = CareState.dimmed
+    LaunchedEffect(needs, dimmed) {
+        if (needs.isEmpty() || dimmed) return@LaunchedEffect
         val msg = needs.joinToString(",", """{"t":"watch","what":[""", "]}") { "\"$it\"" }
         while (true) {
             send(msg)

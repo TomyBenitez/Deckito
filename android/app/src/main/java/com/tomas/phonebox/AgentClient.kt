@@ -277,6 +277,7 @@ class AgentClient(private var pairing: Pairing?) {
                 "race" -> _state.update { it.copy(race = parseRace(o)) }
                 // Tema elegido en el panel web o en otro celular: se aplica en el acto.
                 "theme" -> main.post { ThemeState.fromAgent(o) }
+                "care" -> main.post { com.tomas.phonebox.ui.CareState.fromAgent(o) }
                 "media" -> _state.update { it.copy(media = parseMedia(o, SystemClock.elapsedRealtime())) }
                 // Carátula del tema: se reduce a ≤ 512 px y se guarda solo la última.
                 "media_art" -> {
