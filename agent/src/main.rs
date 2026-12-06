@@ -951,7 +951,37 @@ fn fill_layout_defaults(s: &str) -> String {
         }
         v["version"] = serde_json::json!(3);
     }
+    // Versión 4: el widget "discord" (todo junto) ya no existe: donde esté se pone la llamada (40 %) y
+    // servidores y chat (60 %) en el mismo lugar; si es muy angosto, solo la llamada.
+    if let Some(screens) = v["screens"].as_object_mut() {
+        for screen in screens.values_mut() {
+            if let Some(ws) = screen["widgets"].as_array_mut() {
+                split_old_discord(ws);
+            }
+        }
+    }
+    v["version"] = serde_json::json!(v["version"].as_i64().unwrap_or(1).max(4));
     v.to_string()
+}
+
+fn split_old_discord(ws: &mut Vec<serde_json::Value>) {
+    let mut out = Vec::with_capacity(ws.len() + 1);
+    for w in ws.drain(..) {
+        if w["w"] != "discord" {
+            out.push(w);
+            continue;
+        }
+        let n = |k: &str, d: i64| w[k].as_i64().unwrap_or(d);
+        let (x, y, cw, ch) = (n("x", 0), n("y", 0), n("cw", 12).max(1), n("ch", 6).max(1));
+        if cw < 6 {
+            out.push(serde_json::json!({ "w": "discord_voice", "x": x, "y": y, "cw": cw, "ch": ch }));
+            continue;
+        }
+        let left = (cw * 2 + 2) / 5; // 40 %, redondeado
+        out.push(serde_json::json!({ "w": "discord_voice", "x": x, "y": y, "cw": left, "ch": ch }));
+        out.push(serde_json::json!({ "w": "discord_chat", "x": x + left, "y": y, "cw": cw - left, "ch": ch }));
+    }
+    *ws = out;
 }
 
 fn load_layouts() -> String {

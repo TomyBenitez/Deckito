@@ -209,8 +209,8 @@ data class MediaState(
 /** Cuadro del jugador dibujado por el juego; `at` = SystemClock.elapsedRealtime() al llegar. */
 class LiveFrame(val image: ImageBitmap, val at: Long)
 
-/** Posición de un widget en la grilla (en celdas). */
-data class WidgetPos(val w: String, val x: Int, val y: Int, val cw: Int, val ch: Int)
+/** Posición de un widget en la grilla (en celdas). `hide`: partes que no se muestran (tira de estadísticas). */
+data class WidgetPos(val w: String, val x: Int, val y: Int, val cw: Int, val ch: Int, val hide: Set<String> = emptySet())
 
 data class ScreenLayout(val cols: Int, val rows: Int, val widgets: List<WidgetPos>)
 
@@ -577,7 +577,8 @@ fun parseLayouts(o: JSONObject): Map<String, ScreenLayout> {
         val widgets = buildList {
             if (ws != null) for (k in 0 until ws.length()) {
                 val w = ws.getJSONObject(k)
-                add(WidgetPos(w.optString("w"), w.optInt("x"), w.optInt("y"), w.optInt("cw", 1), w.optInt("ch", 1)))
+                val hide = w.optJSONArray("hide")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
+                add(WidgetPos(w.optString("w"), w.optInt("x"), w.optInt("y"), w.optInt("cw", 1), w.optInt("ch", 1), hide))
             }
         }
         out[name] = ScreenLayout(s.optInt("cols", 12).coerceAtLeast(1), s.optInt("rows", 6).coerceAtLeast(1), widgets)

@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 import com.tomas.phonebox.Mode
 import com.tomas.phonebox.Page
 import com.tomas.phonebox.ScreenLayout
+import com.tomas.phonebox.WidgetPos
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxScope
@@ -331,12 +332,12 @@ private fun PageContent(page: Page, state: AppState) {
         Centered(page.name, if (state.layouts.isEmpty()) "Esperando el layout del agente…" else "Esta pantalla está vacía: agregale widgets en el panel de la PC.")
         return
     }
-    Grid(layout) { id -> Widget(page, id, state) }
+    Grid(layout) { w -> Widget(page, w, state) }
 }
 
 /** Ubica cada widget en su celda. El layout se arma en el panel web del agente (http://127.0.0.1:8765/). */
 @Composable
-private fun Grid(layout: ScreenLayout, widget: @Composable (String) -> Unit) {
+private fun Grid(layout: ScreenLayout, widget: @Composable (WidgetPos) -> Unit) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -351,17 +352,17 @@ private fun Grid(layout: ScreenLayout, widget: @Composable (String) -> Unit) {
                     .offset(cw * w.x, ch * w.y)
                     .size(cw * w.cw, ch * w.ch)
                     .padding(4.dp)
-            ) { widget(w.w) }
+            ) { widget(w) }
         }
     }
 }
 
 /** Las pantallas de juegos usan sus widgets; las demás (inicio, accesos, procesos, Claude, las propias) los generales. */
 @Composable
-private fun Widget(page: Page, id: String, state: AppState) {
+private fun Widget(page: Page, w: WidgetPos, state: AppState) {
     when (page.game) {
-        "race" -> state.race?.let { RaceWidget(id, it) }
-        "minecraft" -> state.mc?.let { McWidget(id, it) }
-        else -> PcWidget(id, state)
+        "race" -> state.race?.let { RaceWidget(w.w, it) }
+        "minecraft" -> state.mc?.let { McWidget(w.w, it) }
+        else -> PcWidget(w.w, state, w.hide)
     }
 }

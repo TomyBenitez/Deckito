@@ -762,10 +762,15 @@ private val NetColor get() = T.chart[3]
 
 /** CPU, GPU, RAM y red en columnas: título de color, valor grande, detalle y gráfico chico. */
 @Composable
-internal fun HomeStats(pc: PcStats, history: List<PcStats>, gb: (Long) -> String, rate: (Long) -> String) {
+internal fun HomeStats(
+    pc: PcStats, history: List<PcStats>, gb: (Long) -> String, rate: (Long) -> String,
+    hide: Set<String> = emptySet(),
+) {
+    // `hide` (del panel web): "cpu", "gpu", "ram", "net". Si se ocultaron todas, se muestran todas.
+    val show = { k: String -> k !in hide || hide.containsAll(STAT_KEYS) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        StatColumn("CPU", CpuColor, "${pc.cpu.roundToInt()}%", pc.cpuTemp?.let { "${it.roundToInt()} °C" }, history.map { it.cpu }, 100f, Modifier.weight(1f))
-        StatColumn(
+        if (show("cpu")) StatColumn("CPU", CpuColor, "${pc.cpu.roundToInt()}%", pc.cpuTemp?.let { "${it.roundToInt()} °C" }, history.map { it.cpu }, 100f, Modifier.weight(1f))
+        if (show("gpu")) StatColumn(
             "GPU", GpuColor, pc.gpu?.let { "${it.roundToInt()}%" } ?: "–",
             listOfNotNull(
                 pc.gpuTemp?.let { "${it.roundToInt()} °C" },
@@ -774,17 +779,19 @@ internal fun HomeStats(pc: PcStats, history: List<PcStats>, gb: (Long) -> String
             history.map { it.gpu ?: 0f }, 100f, Modifier.weight(1f),
         )
         val ramPct = if (pc.ramTotal > 0) pc.ramUsed * 100f / pc.ramTotal else 0f
-        StatColumn(
+        if (show("ram")) StatColumn(
             "RAM", RamColor, "${ramPct.roundToInt()}%", "${gb(pc.ramUsed)} / ${gb(pc.ramTotal)} GB",
             history.map { if (it.ramTotal > 0) it.ramUsed * 100f / it.ramTotal else 0f }, 100f, Modifier.weight(1f),
         )
         // La red no tiene techo: se escala a lo más alto del último minuto.
-        StatColumn(
+        if (show("net")) StatColumn(
             "RED", NetColor, "↓ ${rate(pc.netRx)}", "↑ ${rate(pc.netTx)}",
             history.map { it.netRx.toFloat() }, null, Modifier.weight(1f),
         )
     }
 }
+
+private val STAT_KEYS = setOf("cpu", "gpu", "ram", "net")
 
 @Composable
 private fun StatColumn(label: String, color: Color, value: String, sub: String?, values: List<Float>, max: Float?, modifier: Modifier) {
