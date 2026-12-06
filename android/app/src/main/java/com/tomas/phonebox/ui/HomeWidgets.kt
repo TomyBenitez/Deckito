@@ -107,11 +107,11 @@ internal fun rememberNow(): Long {
 
 // ---------- reloj, fecha y batería ----------
 
-private class Battery(val pct: Int, val charging: Boolean)
+internal class Battery(val pct: Int, val charging: Boolean)
 
 /** Batería del celular (el aviso del sistema es "pegajoso": llega el valor actual en el acto). */
 @Composable
-private fun rememberBattery(): Battery? {
+internal fun rememberBattery(): Battery? {
     val ctx = LocalContext.current
     var battery by remember { mutableStateOf<Battery?>(null) }
     DisposableEffect(ctx) {

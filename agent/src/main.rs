@@ -5,7 +5,8 @@
 //!   - `/mod`  mods de juegos (WebSocket): reenvía al celular los tipos de `MOD_MSG_TYPES`.
 //!   - `/`     panel web: estado en vivo, QR para vincular y editor de la grilla.
 //!   - `/api/layouts` (GET/PUT), `/api/layouts/default` (GET), `/api/pair` (GET), `/api/pair/qr.svg`,
-//!     `/api/pair/reset` (POST), `/api/theme` (GET/PUT: tema de la app, se manda en el acto).
+//!     `/api/pair/reset` (POST), `/api/theme` (GET/PUT: tema de la app, se manda en el acto),
+//!     `/api/care` (GET/PUT: cuidado de pantalla y batería del celular).
 //!   - `/fetch?url=` internet de la PC para el celular (ver fetch.rs).
 //! - 0.0.0.0:8766 (Wi-Fi): solo `/ws` y `/fetch`, con TLS (certificado propio) y token. Ver `pair.rs`.
 //! - Cada 2 s revisa los procesos y avisa al celular si cambia el modo (escritorio, iRacing, R3E, Minecraft).
@@ -36,6 +37,7 @@ mod startup;
 mod adb;
 mod news;
 mod theme;
+mod care;
 mod update;
 mod tray;
 mod temps;
@@ -118,6 +120,8 @@ struct Shared {
     layouts: String,
     /// Tema de la app (ver theme.rs).
     theme: serde_json::Value,
+    /// Cuidado de pantalla/batería (ver care.rs); None = nunca se guardó.
+    care: Option<serde_json::Value>,
     /// Texturas que mandaron los mods, por id (mensaje completo).
     textures: HashMap<String, String>,
     textures_bytes: usize,
@@ -240,6 +244,7 @@ async fn main() {
     let shared = Arc::new(Mutex::new(Shared {
         layouts: load_layouts(),
         theme: theme::load(),
+        care: care::load(),
         textures: HashMap::new(),
         textures_bytes: 0,
         // El último uso de Claude que se vio (aunque Claude Code no esté abierto ahora).
@@ -302,6 +307,7 @@ async fn main() {
         .route("/api/pair/reset", post(reset_pair))
         .route("/api/settings", get(get_settings).put(put_settings))
         .route("/api/theme", get(get_theme).put(put_theme))
+        .route("/api/care", get(get_care).put(put_care))
         .route("/api/shortcuts", get(get_shortcuts).put(put_shortcuts))
         .route("/api/apps", get(get_apps))
         .route("/api/news", get(get_news).put(put_news))
@@ -683,6 +689,7 @@ async fn client(mut socket: WebSocket, state: AppState, usb: bool) {
         let s = state.shared.lock().unwrap();
         initial.push(layouts_msg(&s.layouts));
         initial.push(theme::msg(&s.theme));
+        initial.extend(s.care.as_ref().map(care::msg));
         initial.push(shortcuts::msg(&s.shortcuts));
         initial.push(news::msg(&s.news));
         initial.extend(s.sc_icons.values().cloned());
@@ -793,6 +800,11 @@ fn from_phone(state: &AppState, text: &str) {
         // Tema elegido en el celular: se guarda y se manda a los demás (y al panel).
         if let Some(th) = theme::normalize(&v) {
             let _ = set_theme(state, th);
+        }
+    } else if t == "care_set" {
+        // Cuidado de pantalla/batería elegido en un celular: se guarda y se manda a los demás (y al panel).
+        if let Some(c) = care::normalize(&v) {
+            let _ = set_care(state, c);
         }
     } else if PHONE_TO_MOD_TYPES.contains(&t) {
         let _ = state.to_mod.send(text.to_string());
@@ -1028,6 +1040,40 @@ async fn put_theme(headers: HeaderMap, State(state): State<AppState>, body: Byte
         return (StatusCode::BAD_REQUEST, "tema inválido").into_response();
     };
     if let Err(e) = set_theme(&state, th) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, format!("no se pudo guardar: {e}")).into_response();
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
+// ---------- cuidado de pantalla y batería ----------
+
+fn set_care(state: &AppState, c: serde_json::Value) -> std::io::Result<()> {
+    let mut s = state.shared.lock().unwrap();
+    if s.care.as_ref() == Some(&c) {
+        return Ok(());
+    }
+    care::save(&c)?;
+    let _ = state.tx.send(care::msg(&c));
+    s.care = Some(c);
+    Ok(())
+}
+
+async fn get_care(headers: HeaderMap, State(state): State<AppState>) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let c = state.shared.lock().unwrap().care.clone().unwrap_or_else(care::default);
+    json_response(c.to_string())
+}
+
+async fn put_care(headers: HeaderMap, State(state): State<AppState>, body: Bytes) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let Some(c) = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| care::normalize(&v)) else {
+        return (StatusCode::BAD_REQUEST, "configuración inválida").into_response();
+    };
+    if let Err(e) = set_care(&state, c) {
         return (StatusCode::INTERNAL_SERVER_ERROR, format!("no se pudo guardar: {e}")).into_response();
     }
     StatusCode::NO_CONTENT.into_response()
