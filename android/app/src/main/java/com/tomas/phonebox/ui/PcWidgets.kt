@@ -56,6 +56,7 @@ internal fun PcWidget(id: String, state: AppState, hide: Set<String> = emptySet(
         "shortcuts" -> return Tile(null) { ShortcutsGrid(state.shortcuts) }
         "processes" -> return Tile(null) { ProcessList(state.procs, state.procKilled) }
         "claude" -> return Tile(null) { ClaudeUsageView(state.claude) }
+        "claude_sessions" -> return Tile(null) { ClaudeSessions(state.claudeLive) }
         "claude_5h" -> return Tile("CLAUDE · 5 HORAS") { ClaudeWindowView(state.claude?.fiveHour, state.claude, weekly = false) }
         "claude_week" -> return Tile("CLAUDE · SEMANA") { ClaudeWindowView(state.claude?.week, state.claude, weekly = true) }
         "discord_voice" -> return Tile(null) { DiscordVoicePanel(state.discord) }

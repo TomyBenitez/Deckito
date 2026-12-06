@@ -245,6 +245,7 @@ class AgentClient(private var pairing: Pairing?) {
                     _textures.update { it + (PROC_ICON_PREFIX + o.getString("name") to bmp.asImageBitmap()) }
                 }
                 "claude" -> _state.update { it.copy(claude = parseClaude(o)) }
+                "claude_live" -> _state.update { it.copy(claudeLive = parseClaudeLive(o)) }
                 "news_feeds" -> _state.update { it.copy(newsFeeds = parseNewsFeeds(o)) }
                 "batteries" -> _state.update { it.copy(batteries = parseBatteries(o)) }
                 // Discord: avatares e íconos de servidores los baja el celular (como las imágenes de los accesos).

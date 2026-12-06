@@ -68,7 +68,9 @@
 
   /* listas (accesos, noticias, pantallas, celulares) */
   .item { display: flex; gap: 10px; align-items: center; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; }
-  .item .dot { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; background: var(--line); }
+  .item .dot { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; background: var(--line); overflow: hidden; }
+  .item .dot img, .wc .tiles > i img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .item .dot img.ico, .wc .tiles > i img.ico { width: 78%; height: 78%; object-fit: contain; }
   .item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .kd { font-size: 11px; color: var(--dim); }
   .item.off { opacity: .55; }
@@ -151,7 +153,7 @@
   .wc .ring { flex: 1; min-height: 0; display: flex; justify-content: center; }
   .wc .ring svg { height: 100%; max-width: 100%; }
   .wc .tiles { flex: 1; display: grid; gap: 3cqmin; min-height: 0; }
-  .wc .tiles > i { border-radius: 6cqmin; display: grid; place-items: center; font-style: normal; font-size: min(9cqh, 5cqw); color: #fff; font-weight: 800; }
+  .wc .tiles > i { border-radius: 6cqmin; display: grid; place-items: center; font-style: normal; font-size: min(9cqh, 5cqw); color: #fff; font-weight: 800; overflow: hidden; }
   .wc .lst { display: flex; flex-direction: column; gap: 2.5cqh; flex: 1; min-height: 0; overflow: hidden; }
   .wc .lst .r { flex: none; }
   .wc .av { width: 14cqmin; height: 14cqmin; border-radius: 50%; flex: none; }
@@ -408,6 +410,17 @@
         <label class="switch"><input type="checkbox" id="autostart"> <span>Iniciar Deckito con Windows</span></label>
         <p class="hint">Queda en la bandeja del sistema, junto al reloj. Clic derecho en el ícono para salir.</p>
       </div>
+      <div class="card" style="max-width:640px" id="claudeHooks">
+        <h3>Claude Code</h3>
+        <label class="switch"><input type="checkbox" id="chHooks"> <span>Sesiones y permisos en el celular</span></label>
+        <p class="hint">Agrega hooks en <code>~/.claude/settings.json</code> (los de otros programas no se tocan; apagarlo los saca).
+          Con el widget <b>Claude · sesiones</b> ves qué hace cada sesión, aprobás o denegás permisos y le dejás mensajes.</p>
+        <ul class="hint" style="margin:0;padding-left:18px">
+          <li>Mientras el celular está conectado, los permisos se contestan ahí (hasta 2 min); si no, aparece el cuadro de siempre en la PC.</li>
+          <li>Los mensajes quedan <b>en cola</b> y se entregan cuando Claude termina lo que está haciendo: no despiertan una sesión que ya está esperando.</li>
+          <li>Las sesiones que ya estaban abiertas aparecen con su próximo evento.</li>
+        </ul>
+      </div>
       <div class="card" style="max-width:640px">
         <h3>Versión</h3>
         <p id="upStatus" style="margin:0 0 10px">…</p>
@@ -458,6 +471,7 @@ const WIDGETS = {
     home_clock: ['Hora, fecha y batería', 6, 3], weather: ['Clima', 6, 1], media: ['Música / video', 6, 4],
     stats: ['Estadísticas (tira)', 12, 2],
     shortcuts: ['Accesos directos', 12, 6], processes: ['Procesos', 12, 6],
+    claude_sessions: ['Claude · sesiones', 12, 6],
     claude: ['Uso de Claude', 12, 6], claude_5h: ['Claude · 5 horas', 6, 6], claude_week: ['Claude · semana', 6, 6],
     discord_voice: ['Discord · llamada', 5, 6], discord_chat: ['Discord · servidores y chat', 7, 6],
     discord_call: ['Discord · barra', 6, 2],
@@ -487,7 +501,8 @@ const GROUPS = {
   general: [
     ['Sistema', ['stats', 'cpu', 'gpu', 'ram', 'vram', 'net', 'processes', 'batteries']],
     ['Inicio', ['home_clock', 'clock', 'weather', 'media']],
-    ['Herramientas', ['shortcuts', 'news', 'claude', 'claude_5h', 'claude_week']],
+    ['Herramientas', ['shortcuts', 'news']],
+    ['Claude', ['claude_sessions', 'claude', 'claude_5h', 'claude_week']],
     ['Discord', ['discord_voice', 'discord_chat', 'discord_call']],
   ],
   race: [
@@ -509,6 +524,7 @@ const DESC = {
   home_clock: 'Hora con segundos, fecha, conexión y batería del celular.', clock: 'Hora y fecha.',
   weather: 'Clima de tu zona (usa la ubicación aproximada del celular).', media: 'Lo que suena en la PC: carátula, controles y volumen.',
   shortcuts: 'Botones que abren programas, juegos o páginas en la PC.', news: 'Noticias de tus fuentes. Tocar = abrir en la PC.',
+  claude_sessions: 'Las sesiones de Claude Code abiertas en la PC: qué está haciendo cada una, aprobar permisos y dejarle un mensaje en cola. Necesita los hooks (General → Claude Code).',
   claude: 'Cuánto te queda de Claude (5 horas y semana).', claude_5h: 'Ventana de 5 horas de Claude.', claude_week: 'Límite semanal de Claude.',
   discord_voice: 'La llamada (quién está y quién habla), micrófono, auriculares, colgar y compartir pantalla.',
   discord_chat: 'Servidores y canales (tocá uno de voz para entrar) y el chat de texto.',
@@ -519,7 +535,7 @@ const DESC = {
   skin: 'Tu jugador en vivo (o la skin en 3D): se gira arrastrando.', light: 'Si pueden aparecer monstruos donde estás parado.',
 };
 // Se configuran en otra sección.
-const CONFIG = { shortcuts: 'accesos', news: 'noticias', discord_call: 'discord', discord_voice: 'discord', discord_chat: 'discord' };
+const CONFIG = { claude_sessions: 'general', shortcuts: 'accesos', news: 'noticias', discord_call: 'discord', discord_voice: 'discord', discord_chat: 'discord' };
 
 let layouts = null, defaults = null, screen = 'desktop', selIdx = -1, previewMode = false;
 const kindOf = (pid) => pid in GAME ? pid : 'general';
@@ -588,7 +604,7 @@ const MOCK = {
       const cols = Math.max(2, Math.round(w.cw / 1.5)), rows = Math.max(1, Math.round(w.ch / 1.6));
       const n = Math.min(cols * rows, list.length);
       return `<div class="tiles" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${list.slice(0, n).map((s) =>
-        `<i style="background:${esc(s.color || '#4f8cff')}">${esc(s.icon || s.name.slice(0, 1).toUpperCase())}</i>`).join('')}</div>`;
+        `<i style="background:${esc(s.color || '#4f8cff')}">${scFace(s)}</i>`).join('')}</div>`;
     },
     processes: () => `<div class="r">${sm('Proceso', 'flex:1')}${sm('CPU', 'width:16cqw;text-align:right')}${sm('Memoria', 'width:22cqw;text-align:right')}</div>
       <div class="lst">${[['Chrome', 6.2, '1.9 GB'], ['Discord', 2.1, '612 MB'], ['Steam', 0.8, '410 MB'], ['Code', 3.4, '880 MB'], ['Spotify', 0.6, '305 MB'], ['Explorer', 0.3, '140 MB']].map(([n, c, m]) =>
@@ -596,6 +612,9 @@ const MOCK = {
     claude: () => `<div class="r f1" style="gap:6cqw">${['5 HORAS', 'SEMANA'].map((k, i) =>
       `<div class="c f1" style="height:100%;align-items:center">${T(k)}${ring(i ? 0.58 : 0.77, (i ? 58 : 77) + '%', 'disponible', C.good)}</div>`).join('')}</div>`,
     claude_5h: () => T('Claude · 5 horas') + ring(0.77, '77%', 'se reinicia 18:00', C.good),
+    claude_sessions: () => `<div class="lst" style="gap:2.5cqh">${[['phonebox', 'Trabajando', C.acc, 'Edit · panel.html'], ['StreakFit-Back', 'Pide permiso', C.warn, 'Bash · npm test'], ['subs-gestor', 'Esperando tu mensaje', C.dim, 'Listo, ya quedó el endpoint…']]
+      .map(([n, st, c, d]) => `<div class="r" style="gap:2cqw;padding:1.5cqh 2cqw;border-radius:8px;background:rgba(127,127,127,.10)"><span class="av" style="background:${c};width:4cqh;height:4cqh"></span><div class="c f1"><span class="mid" style="font-size:min(7cqh,4.5cqw)">${n}</span>${sm(d, 'font-size:min(5cqh,3.2cqw)')}</div>${sm(st, `color:${c};font-size:min(5.5cqh,3.5cqw)`)}</div>`).join('')}
+      <div class="r" style="gap:2cqw;padding:1.5cqh 2cqw;border-radius:8px;border:1px solid ${C.warn}">${sm('Bash · npm test', 'flex:1;font-size:min(5.5cqh,3.5cqw)')}<span class="sm" style="background:${C.good};color:#fff;padding:.5cqh 2cqw;border-radius:99px">Permitir</span><span class="sm" style="background:${C.bad};color:#fff;padding:.5cqh 2cqw;border-radius:99px">Denegar</span></div></div>`,
     claude_week: () => T('Claude · semana') + ring(0.58, '58%', 'se reinicia el lunes', C.good),
     discord_voice: () => `<div class="r">${av('#5865f2')}<div class="c f1"><span class="mid" style="font-size:min(9cqh,6cqw)">General</span>${sm('Mi servidor · 3 en la llamada', 'font-size:min(6cqh,4cqw)')}</div></div>
       <div class="lst" style="gap:2cqh">${['Tomás', 'Juan', 'Sofi'].map((n, i) => `<div class="r"><span class="av" style="background:${AV[i]};width:9cqh;height:9cqh"></span><span class="sm" style="font-size:min(7cqh,4.5cqw);color:${i === 1 ? C.good : C.text}">${n}${i === 1 ? ' · hablando' : ''}</span></div>`).join('')}</div>
@@ -699,6 +718,14 @@ function connect() {
   };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.t === 'sc_icon') {
+      scIcon[m.id] = `data:image/${m.data.startsWith('Qk') ? 'bmp' : 'png'};base64,${m.data}`;
+      return scImagesChanged();
+    }
+    if (m.t === 'shortcuts') {
+      for (const it of m.items ?? []) if (it.img) scImg[it.id] = it.img; else delete scImg[it.id];
+      return scImagesChanged();
+    }
     if (m.t === 'mode') {
       $('modePill').textContent = MODE_NAME[m.mode] ?? m.mode;
       $('modePill').className = 'pill' + (m.mode === 'desktop' ? '' : ' on');
@@ -1253,6 +1280,20 @@ async function loadShortcuts() {
   shortcuts = await fetch('/api/shortcuts').then((r) => r.json()).catch(() => []);
   renderShortcuts();
 }
+// Imagen de cada acceso, la misma que ve el celular: el ícono del programa (`sc_icon`, lo saca el
+// agente) o la imagen de Steam / favicon de la página (`img` del mensaje `shortcuts`).
+const scIcon = {}, scImg = {};
+let scImgTimer = null;
+function scImagesChanged() {
+  clearTimeout(scImgTimer);
+  scImgTimer = setTimeout(() => { renderShortcuts(); refreshDemos(); if (layouts) render(); }, 150);
+}
+function scFace(s) {
+  if (s.id && scIcon[s.id]) return `<img class="ico" src="${scIcon[s.id]}" alt="">`;
+  if (s.id && scImg[s.id]) return `<img src="${esc(scImg[s.id])}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`;
+  return esc(s.icon || s.name.slice(0, 1).toUpperCase());
+}
+
 function renderShortcuts() {
   const box = $('scList');
   box.innerHTML = shortcuts.length ? '' : '<p class="hint" style="margin:0 0 6px">Todavía no hay accesos.</p>';
@@ -1260,7 +1301,7 @@ function renderShortcuts() {
     const row = document.createElement('div');
     row.className = 'item';
     row.title = s.target;
-    row.innerHTML = `<label class="dot" style="background:${esc(s.color)};cursor:pointer" title="Cambiar color">${esc(s.icon || s.name.slice(0, 1).toUpperCase())}
+    row.innerHTML = `<label class="dot" style="background:${esc(s.color)};cursor:pointer" title="Cambiar color">${scFace(s)}
         <input type="color" value="${esc(s.color)}" hidden></label>
       <span class="nm">${esc(s.name)}<br><span class="kd">${KIND_NAME[s.kind] ?? s.kind}</span></span>
       <button class="ib" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button>
@@ -1403,7 +1444,14 @@ $('nwUrl').onkeydown = (e) => { if (e.key === 'Enter') $('nwAdd').click(); };
 async function loadSettings() {
   const s = await fetch('/api/settings').then((r) => r.json()).catch(() => null);
   if (s) $('autostart').checked = s.autostart;
+  const h = await fetch('/api/claude/hooks').then((r) => r.json()).catch(() => null);
+  if (h) $('chHooks').checked = h.installed;
 }
+$('chHooks').onchange = async () => {
+  const r = await fetch('/api/claude/hooks', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ installed: $('chHooks').checked }) });
+  if (!r.ok) alert('No se pudo cambiar ~/.claude/settings.json: ' + await r.text());
+  loadSettings();
+};
 $('autostart').onchange = async () => {
   const want = $('autostart').checked;
   const r = await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ autostart: want }) });
