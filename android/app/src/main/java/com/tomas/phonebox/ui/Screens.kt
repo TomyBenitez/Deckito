@@ -102,6 +102,7 @@ fun DeckitoApp(state: AppState, textures: Map<String, ImageBitmap>, actions: Act
                 }
                 UpdateBanner()
                 Box(Modifier.fillMaxSize()) { ChargeBanner() }
+                Box(Modifier.fillMaxSize()) { ClaudePermBanner(state.claudeLive) }
                 DimOverlay()
                 if (menu) ConnectionMenu(
                     state, actions,
@@ -259,8 +260,9 @@ private fun Content(state: AppState) {
     // Atenuada (ahorro de energía): no pedir nada; al despertar se vuelve a pedir en el acto.
     val dimmed = CareState.dimmed
     LaunchedEffect(needs, dimmed) {
-        if (needs.isEmpty() || dimmed) return@LaunchedEffect
-        val msg = needs.joinToString(",", """{"t":"watch","what":[""", "]}") { "\"$it\"" }
+        // "claude_perm" siempre (también atenuada): así los permisos de Claude Code se contestan acá.
+        val what = if (dimmed) setOf("claude_perm") else needs + "claude_perm"
+        val msg = what.joinToString(",", """{"t":"watch","what":[""", "]}") { "\"$it\"" }
         while (true) {
             send(msg)
             delay(2000)

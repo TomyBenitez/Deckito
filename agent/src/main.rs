@@ -21,6 +21,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod claude;
+mod claude_live;
 mod cpu;
 mod curl;
 mod demo;
@@ -143,7 +144,8 @@ struct Shared {
 /// Cuánto dura un {"t":"watch"} si el celular no lo repite (la app lo manda cada 2 s).
 const WATCH_TTL: Duration = Duration::from_secs(5);
 /// Lo que un celular puede pedir que se calcule.
-const WATCHABLE: &[&str] = &["pc", "media", "procs", "claude", "discord", "batteries"];
+/// `claude_perm`: hay un celular para aprobar permisos de Claude Code (la app lo pide siempre).
+const WATCHABLE: &[&str] = &["pc", "media", "procs", "claude", "discord", "batteries", "claude_perm"];
 
 /// ¿Algún celular está mirando estos datos?
 fn watching(shared: &Mutex<Shared>, what: &str) -> bool {
@@ -159,6 +161,11 @@ async fn main() {
     // Línea de estado de Claude Code: pasa el uso al agente que está andando y termina.
     if args.iter().any(|a| a == "--statusline") {
         claude::statusline_main(port);
+        return;
+    }
+    // Hooks de Claude Code (sesiones, permisos y mensajes en cola; ver claude_live.rs).
+    if args.iter().any(|a| a == "--claude-hook") {
+        claude_live::hook_main(port);
         return;
     }
     // Proceso auxiliar para sacar íconos (ver shortcuts::extract_icons).
@@ -314,6 +321,8 @@ async fn main() {
         .route("/api/update", get(get_update).post(post_update))
         .route("/api/usb", get(get_usb).post(post_usb))
         .route("/api/claude", post(post_claude))
+        .route("/api/claude/hook", post(post_claude_hook))
+        .route("/api/claude/hooks", get(get_claude_hooks).put(put_claude_hooks))
         .route("/api/discord", get(get_discord).put(put_discord))
         .route("/favicon.ico", get(favicon))
         .route("/fetch", get(local_fetch))
@@ -796,6 +805,8 @@ fn from_phone(state: &AppState, text: &str) {
             println!("Abrir: {url}");
             shortcuts::shell_open(url.to_string());
         }
+    } else if matches!(t, "claude_perm" | "claude_msg" | "claude_msg_cancel") {
+        claude_live::on_phone(t, &v, &state.shared, &state.tx);
     } else if t == "batteries_refresh" {
         battery::refresh();
     } else if t == "theme_set" {
@@ -1257,6 +1268,46 @@ async fn post_claude(headers: HeaderMap, State(state): State<AppState>, body: By
         claude::publish(&state.shared, &state.tx, msg);
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// Evento de un hook de Claude Code (`deckito --claude-hook`). Lo que se contesta, el hook lo
+/// escribe en stdout (permiso decidido en el celular o mensaje en cola).
+async fn post_claude_hook(headers: HeaderMap, State(state): State<AppState>, body: Bytes) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return (StatusCode::BAD_REQUEST, "JSON inválido").into_response();
+    };
+    let out = claude_live::on_hook(v, &state.shared, &state.tx).await;
+    if out.is_empty() {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        json_response(out)
+    }
+}
+
+async fn get_claude_hooks(headers: HeaderMap, State(state): State<AppState>) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let on = tokio::task::spawn_blocking(claude_live::installed).await.unwrap_or(false);
+    json_response(serde_json::json!({ "installed": on }).to_string())
+}
+
+/// `{"installed":true|false}`: pone o saca los hooks en `~/.claude/settings.json`.
+async fn put_claude_hooks(headers: HeaderMap, State(state): State<AppState>, body: Bytes) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let Some(on) = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v["installed"].as_bool()) else {
+        return (StatusCode::BAD_REQUEST, "falta installed").into_response();
+    };
+    match tokio::task::spawn_blocking(move || claude_live::set_installed(on)).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
 }
 
 // ---------- Discord ----------

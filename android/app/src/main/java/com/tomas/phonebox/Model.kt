@@ -248,6 +248,16 @@ data class Shortcut(val id: String, val name: String, val kind: String, val colo
 
 /** Uso de Claude: porcentaje usado y cuándo se reinicia (segundos Unix) de cada ventana. `at` = cuándo se midió. */
 data class ClaudeWindow(val used: Float, val resetsAt: Long)
+/** Sesión de Claude Code (hooks; ver claude_live.rs en el agente). status: working | permission | waiting | new. */
+data class ClaudeSession(
+    val id: String, val project: String, val title: String?, val status: String,
+    val last: String?, val prompt: String?, val tool: String?, val queued: String?, val at: Long,
+)
+
+data class ClaudePerm(val id: Long, val session: String, val project: String?, val tool: String, val detail: String, val at: Long)
+
+data class ClaudeLive(val sessions: List<ClaudeSession> = emptyList(), val perms: List<ClaudePerm> = emptyList())
+
 data class ClaudeUsage(val fiveHour: ClaudeWindow?, val week: ClaudeWindow?, val model: String?, val at: Long)
 
 // ---------- Discord ----------
@@ -360,6 +370,8 @@ data class AppState(
     /** Fuentes de noticias del panel (null = el agente no las mandó: versión vieja). */
     val newsFeeds: List<NewsFeed>? = null,
     val claude: ClaudeUsage? = null,
+    /** Sesiones de Claude Code y pedidos de permiso (null = el agente no mandó nada). */
+    val claudeLive: ClaudeLive? = null,
     val discord: DiscordData = DiscordData(),
     val pc: PcStats? = null,
     /** Batería de los inalámbricos de la PC (null = todavía no llegó). */
@@ -561,6 +573,24 @@ fun parseNewsFeeds(o: JSONObject): List<NewsFeed> {
     val a = o.optJSONArray("feeds") ?: return emptyList()
     return List(a.length()) { k -> a.getJSONObject(k).let { NewsFeed(it.optString("url"), it.optString("name")) } }
         .filter { it.url.startsWith("http://") || it.url.startsWith("https://") }
+}
+
+fun parseClaudeLive(o: JSONObject): ClaudeLive {
+    val ss = o.optJSONArray("sessions")
+    val ps = o.optJSONArray("perms")
+    return ClaudeLive(
+        sessions = (0 until (ss?.length() ?: 0)).map { k ->
+            val s = ss!!.getJSONObject(k)
+            ClaudeSession(
+                s.optString("id"), s.str("project") ?: "?", s.str("title"), s.optString("status"),
+                s.str("last"), s.str("prompt"), s.str("tool"), s.str("queued"), s.optLong("at"),
+            )
+        },
+        perms = (0 until (ps?.length() ?: 0)).map { k ->
+            val p = ps!!.getJSONObject(k)
+            ClaudePerm(p.optLong("id"), p.optString("session"), p.str("project"), p.optString("tool"), p.optString("detail"), p.optLong("at"))
+        },
+    )
 }
 
 fun parseClaude(o: JSONObject): ClaudeUsage {
