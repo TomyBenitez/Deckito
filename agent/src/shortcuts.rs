@@ -474,7 +474,7 @@ fn vdf_pairs(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn steam_path() -> Option<PathBuf> {
+pub fn steam_path() -> Option<PathBuf> {
     use windows::core::w;
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
     let mut buf = [0u16; 520];

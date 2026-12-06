@@ -246,6 +246,29 @@ class AgentClient(private var pairing: Pairing?) {
                 }
                 "claude" -> _state.update { it.copy(claude = parseClaude(o)) }
                 "claude_live" -> _state.update { it.copy(claudeLive = parseClaudeLive(o)) }
+                // Steam: las imágenes las baja el celular del CDN de Steam (chicas en listas, grandes en la biblioteca).
+                "steam" -> {
+                    val s = parseSteam(o)
+                    _state.update { it.copy(steam = it.steam.copy(local = s)) }
+                    s.running?.let { fetchWebImage(steamHeader(it.appid)) }
+                    s.recent.forEach { fetchWebImage(steamCapsule(it.appid)) }
+                    s.library.forEach { fetchWebImage(steamHeader(it.appid)) }
+                }
+                "steam_deals" -> {
+                    val d = parseSteamDeals(o)
+                    _state.update { it.copy(steam = it.steam.copy(deals = d)) }
+                    (d.specials + d.free + d.wishlist.orEmpty().take(30)).forEach { fetchWebImage(steamCapsule(it.appid)) }
+                }
+                "steam_friends" -> {
+                    val f = parseSteamFriends(o)
+                    _state.update { it.copy(steam = it.steam.copy(friends = f)) }
+                    f.items?.take(60)?.forEach { x -> x.avatar?.let(::fetchWebImage) }
+                }
+                "steam_ach" -> {
+                    val a = parseSteamAch(o)
+                    _state.update { it.copy(steam = it.steam.copy(ach = a)) }
+                    a.items?.forEach { g -> g.recent.forEach { x -> x.icon?.let(::fetchWebImage) } }
+                }
                 "news_feeds" -> _state.update { it.copy(newsFeeds = parseNewsFeeds(o)) }
                 "batteries" -> _state.update { it.copy(batteries = parseBatteries(o)) }
                 // Discord: avatares e íconos de servidores los baja el celular (como las imágenes de los accesos).

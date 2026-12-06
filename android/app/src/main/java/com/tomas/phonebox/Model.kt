@@ -248,6 +248,82 @@ data class Shortcut(val id: String, val name: String, val kind: String, val colo
 
 /** Uso de Claude: porcentaje usado y cuándo se reinicia (segundos Unix) de cada ventana. `at` = cuándo se midió. */
 data class ClaudeWindow(val used: Float, val resetsAt: Long)
+// ---------- Steam (steam.rs en el agente) ----------
+
+data class SteamGame(val appid: Long, val name: String?, val last: Long, val minutes: Long, val installed: Boolean = true, val size: Long = 0)
+data class SteamDownload(val appid: Long, val name: String, val done: Long, val total: Long, val paused: Boolean, val rate: Long)
+data class SteamRunning(val appid: Long, val name: String?, val since: Long)
+data class SteamLocal(
+    val running: SteamRunning?, val downloads: List<SteamDownload>, val recent: List<SteamGame>, val library: List<SteamGame>,
+    val hasKey: Boolean, val user: String?, val error: String?,
+)
+data class SteamDeal(val appid: Long, val name: String, val discount: Int, val final: String?, val original: String?, val until: Long = 0)
+data class SteamDeals(val specials: List<SteamDeal>, val free: List<SteamDeal>, val wishlist: List<SteamDeal>?, val wishlistError: String?)
+/** state: 0 desconectado, 1 conectado, 2 ocupado, 3 ausente, 4 durmiendo, 5/6 quiere intercambiar/jugar. */
+data class SteamFriend(val id: String, val name: String, val avatar: String?, val state: Int, val game: String?)
+data class SteamAchievement(val name: String, val desc: String, val icon: String?, val at: Long)
+data class SteamAchGame(val appid: Long, val name: String, val done: Int, val total: Int, val recent: List<SteamAchievement>)
+/** `error` = "no_key" (falta la clave en el panel) u otro texto. */
+data class SteamList<T>(val items: List<T>?, val error: String?)
+
+data class SteamData(
+    val local: SteamLocal? = null,
+    val deals: SteamDeals? = null,
+    val friends: SteamList<SteamFriend>? = null,
+    val ach: SteamList<SteamAchGame>? = null,
+)
+
+/** Imagen chica (231×87) y grande (460×215) de un juego, del CDN de Steam. */
+fun steamCapsule(appid: Long) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appid/capsule_231x87.jpg"
+fun steamHeader(appid: Long) = "https://cdn.cloudflare.steamstatic.com/steam/apps/$appid/header.jpg"
+
+private fun steamGames(a: org.json.JSONArray?): List<SteamGame> = (0 until (a?.length() ?: 0)).map { k ->
+    val g = a!!.getJSONObject(k)
+    SteamGame(g.optLong("appid"), g.str("name"), g.optLong("last"), g.optLong("minutes"), g.optBoolean("installed", true), g.optLong("size"))
+}
+
+fun parseSteam(o: JSONObject): SteamLocal {
+    val d = o.optJSONArray("downloads")
+    return SteamLocal(
+        running = o.optJSONObject("running")?.let { SteamRunning(it.optLong("appid"), it.str("name"), it.optLong("since")) },
+        downloads = (0 until (d?.length() ?: 0)).map { k ->
+            val x = d!!.getJSONObject(k)
+            SteamDownload(x.optLong("appid"), x.optString("name"), x.optLong("done"), x.optLong("total"), x.optBoolean("paused"), x.optLong("rate"))
+        },
+        recent = steamGames(o.optJSONArray("recent")),
+        library = steamGames(o.optJSONArray("library")),
+        hasKey = o.optBoolean("has_key"), user = o.str("user"), error = o.str("error"),
+    )
+}
+
+private fun steamDeals(a: org.json.JSONArray?): List<SteamDeal> = (0 until (a?.length() ?: 0)).map { k ->
+    val x = a!!.getJSONObject(k)
+    SteamDeal(x.optLong("appid"), x.optString("name"), x.optInt("discount"), x.str("final"), x.str("original"), x.optLong("until"))
+}
+
+fun parseSteamDeals(o: JSONObject) = SteamDeals(
+    steamDeals(o.optJSONArray("specials")), steamDeals(o.optJSONArray("free")),
+    if (o.isNull("wishlist")) null else steamDeals(o.optJSONArray("wishlist")), o.str("wishlist_error"),
+)
+
+fun parseSteamFriends(o: JSONObject): SteamList<SteamFriend> {
+    val a = o.optJSONArray("friends")
+    return SteamList(a?.let { (0 until it.length()).map { k ->
+        val f = it.getJSONObject(k)
+        SteamFriend(f.optString("id"), f.optString("name"), f.str("avatar"), f.optInt("state"), f.str("game"))
+    } }, o.str("error"))
+}
+
+fun parseSteamAch(o: JSONObject): SteamList<SteamAchGame> {
+    val a = o.optJSONArray("games")
+    return SteamList(a?.let { (0 until it.length()).map { k ->
+        val g = it.getJSONObject(k)
+        val r = g.optJSONArray("recent")
+        SteamAchGame(g.optLong("appid"), g.optString("name"), g.optInt("done"), g.optInt("total"),
+            (0 until (r?.length() ?: 0)).map { j -> r!!.getJSONObject(j).let { x -> SteamAchievement(x.optString("name"), x.optString("desc"), x.str("icon"), x.optLong("at")) } })
+    } }, o.str("error"))
+}
+
 /** Sesión de Claude Code (hooks; ver claude_live.rs en el agente). status: working | permission | waiting | new. */
 data class ClaudeSession(
     val id: String, val project: String, val title: String?, val status: String,
@@ -372,6 +448,7 @@ data class AppState(
     val claude: ClaudeUsage? = null,
     /** Sesiones de Claude Code y pedidos de permiso (null = el agente no mandó nada). */
     val claudeLive: ClaudeLive? = null,
+    val steam: SteamData = SteamData(),
     val discord: DiscordData = DiscordData(),
     val pc: PcStats? = null,
     /** Batería de los inalámbricos de la PC (null = todavía no llegó). */

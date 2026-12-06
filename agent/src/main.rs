@@ -22,6 +22,7 @@
 
 mod claude;
 mod claude_live;
+mod steam;
 mod cpu;
 mod curl;
 mod demo;
@@ -145,7 +146,7 @@ struct Shared {
 const WATCH_TTL: Duration = Duration::from_secs(5);
 /// Lo que un celular puede pedir que se calcule.
 /// `claude_perm`: hay un celular para aprobar permisos de Claude Code (la app lo pide siempre).
-const WATCHABLE: &[&str] = &["pc", "media", "procs", "claude", "discord", "batteries", "claude_perm"];
+const WATCHABLE: &[&str] = &["pc", "media", "procs", "claude", "discord", "batteries", "claude_perm", "steam", "steam_deals", "steam_friends", "steam_ach"];
 
 /// ¿Algún celular está mirando estos datos?
 fn watching(shared: &Mutex<Shared>, what: &str) -> bool {
@@ -275,6 +276,7 @@ async fn main() {
     tokio::spawn(pc_stats_loop(tx.clone(), shared.clone()));
     tokio::spawn(procs::procs_loop(tx.clone(), shared.clone()));
     tokio::spawn(battery::battery_loop(tx.clone(), shared.clone()));
+    tokio::spawn(steam::steam_loop(tx.clone(), shared.clone()));
     tokio::spawn(claude::poll_loop(tx.clone(), shared.clone()));
     if !has("--no-update") {
         tokio::spawn(update::run_loop());
@@ -323,6 +325,7 @@ async fn main() {
         .route("/api/claude", post(post_claude))
         .route("/api/claude/hook", post(post_claude_hook))
         .route("/api/claude/hooks", get(get_claude_hooks).put(put_claude_hooks))
+        .route("/api/steam", get(get_steam).put(put_steam))
         .route("/api/discord", get(get_discord).put(put_discord))
         .route("/favicon.ico", get(favicon))
         .route("/fetch", get(local_fetch))
@@ -805,6 +808,8 @@ fn from_phone(state: &AppState, text: &str) {
             println!("Abrir: {url}");
             shortcuts::shell_open(url.to_string());
         }
+    } else if t == "steam_cmd" {
+        steam::command(&v);
     } else if matches!(t, "claude_perm" | "claude_msg" | "claude_msg_cancel") {
         claude_live::on_phone(t, &v, &state.shared, &state.tx);
     } else if t == "batteries_refresh" {
@@ -1308,6 +1313,35 @@ async fn put_claude_hooks(headers: HeaderMap, State(state): State<AppState>, bod
         Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
+}
+
+// ---------- Steam ----------
+
+/// `{"has_key","user","steamid"}`: la clave de la API nunca sale del agente.
+async fn get_steam(headers: HeaderMap, State(state): State<AppState>) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let v = tokio::task::spawn_blocking(steam::status).await.unwrap_or_default();
+    json_response(v.to_string())
+}
+
+/// `{"api_key":"…"}` guarda la clave (32 caracteres hex); `{"api_key":null}` o `""` la borra.
+async fn put_steam(headers: HeaderMap, State(state): State<AppState>, body: Bytes) -> Response {
+    if !allowed(&headers, state.port) {
+        return forbidden();
+    }
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return (StatusCode::BAD_REQUEST, "JSON inválido").into_response();
+    };
+    let key = v["api_key"].as_str().map(str::trim).filter(|k| !k.is_empty());
+    if key.is_some_and(|k| !steam::valid_key(k)) {
+        return (StatusCode::BAD_REQUEST, "La clave tiene que tener 32 caracteres (0-9 y A-F).").into_response();
+    }
+    if let Err(e) = steam::save_key(key) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, format!("no se pudo guardar: {e}")).into_response();
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 // ---------- Discord ----------

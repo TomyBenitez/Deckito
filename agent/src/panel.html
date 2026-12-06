@@ -180,6 +180,7 @@
     <button data-v="accesos"><span class="ic">🚀</span>Accesos directos</button>
     <button data-v="noticias"><span class="ic">📰</span>Noticias</button>
     <button data-v="discord"><span class="ic">🎧</span>Discord<span class="badge" id="dcBadge" hidden title="Sin configurar"></span></button>
+    <button data-v="steam"><span class="ic">🎮</span>Steam</button>
     <div class="sep"></div>
     <button data-v="celular"><span class="ic">📱</span>Conectar el celular</button>
     <button data-v="general"><span class="ic">⚙️</span>General<span class="badge" id="upBadge" hidden title="Hay una versión nueva"></span></button>
@@ -356,6 +357,43 @@
       </div>
     </section>
 
+    <!-- ================= STEAM ================= -->
+    <section class="view" id="v-steam" hidden>
+      <h2>Steam</h2>
+      <p class="lead">Tus juegos, lo que estás jugando, descargas, ofertas, amigos y logros en el celular.
+        Lo de esta PC y la tienda anda solo; amigos y logros necesitan una clave de la API de Steam (gratis, cada uno la suya).</p>
+      <div class="cols2">
+        <div>
+          <div class="card">
+            <h3>Cuenta <span class="pill" id="stPill">…</span></h3>
+            <p class="hint" id="stStatus" style="margin:0">…</p>
+          </div>
+          <div class="card">
+            <h3>Clave de la API (amigos y logros)</h3>
+            <ol class="steps">
+              <li>Entrá a <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">steamcommunity.com/dev/apikey</a> con tu cuenta de Steam.</li>
+              <li>En «Domain name» poné cualquier cosa (por ejemplo <code>localhost</code>), aceptá y copiá la clave.</li>
+              <li>Pegala acá. Para ver amigos, tu perfil y tu lista de amigos tienen que ser visibles (Steam → Perfil → Privacidad).</li>
+            </ol>
+            <label class="field"><span>Clave</span><input id="stKey" type="password" autocomplete="off" maxlength="32"></label>
+            <div class="two"><button class="btn pri" id="stSave">Guardar</button><button class="btn" id="stDel">Borrar la clave</button></div>
+            <p class="hint">La clave queda solo en esta PC: no se manda al celular.</p>
+          </div>
+          <div class="card">
+            <h3>Lista de deseados en oferta</h3>
+            <p class="hint" style="margin:0">Para que aparezca, en Steam → Perfil → Editar perfil → Privacidad, «Detalles del juego» tiene que estar en <b>Público</b>.</p>
+          </div>
+        </div>
+        <div>
+          <div class="card"><h3>Steam (juego abierto, descargas y recientes)</h3><div id="demoSteam"></div></div>
+          <div class="card"><h3>Biblioteca</h3><div id="demoSteamLib"></div></div>
+          <div class="card"><h3>Ofertas y deseados</h3><div id="demoSteamDeals"></div></div>
+          <div class="card"><h3>Amigos</h3><div id="demoSteamFriends"></div></div>
+          <div class="card"><h3>Logros</h3><div id="demoSteamAch"></div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ================= CELULAR ================= -->
     <section class="view" id="v-celular" hidden>
       <h2>Conectar el celular</h2>
@@ -445,7 +483,7 @@ function toast(msg) {
 }
 
 // ---------- secciones ----------
-const VIEWS = ['pantallas', 'diseno', 'accesos', 'noticias', 'discord', 'celular', 'general'];
+const VIEWS = ['pantallas', 'diseno', 'accesos', 'noticias', 'discord', 'steam', 'celular', 'general'];
 function show(v) {
   if (!VIEWS.includes(v)) v = 'pantallas';
   for (const id of VIEWS) $('v-' + id).hidden = id !== v;
@@ -454,6 +492,7 @@ function show(v) {
   if (v === 'accesos') renderDemo('demoShortcuts', 'shortcuts');
   if (v === 'noticias') renderDemo('demoNews', 'news');
   if (v === 'discord') { renderDemo('demoDiscordVoice', 'discord_voice'); renderDemo('demoDiscordChat', 'discord_chat'); }
+  if (v === 'steam') { for (const [b, w] of [['demoSteam', 'steam'], ['demoSteamLib', 'steam_library'], ['demoSteamDeals', 'steam_deals'], ['demoSteamFriends', 'steam_friends'], ['demoSteamAch', 'steam_ach']]) renderDemo(b, w); loadSteam(); }
   if (v === 'celular') setTimeout(loadUsb);
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }
@@ -476,6 +515,8 @@ const WIDGETS = {
     discord_voice: ['Discord · llamada', 5, 6], discord_chat: ['Discord · servidores y chat', 7, 6],
     discord_call: ['Discord · barra', 6, 2],
     news: ['Noticias', 6, 6],
+    steam: ['Steam', 6, 6], steam_library: ['Steam · biblioteca', 12, 6], steam_deals: ['Steam · ofertas', 6, 6],
+    steam_friends: ['Steam · amigos', 4, 6], steam_ach: ['Steam · logros', 6, 6],
     batteries: ['Baterías (inalámbricos)', 4, 4],
   },
   race: {
@@ -504,6 +545,7 @@ const GROUPS = {
     ['Herramientas', ['shortcuts', 'news']],
     ['Claude', ['claude_sessions', 'claude', 'claude_5h', 'claude_week']],
     ['Discord', ['discord_voice', 'discord_chat', 'discord_call']],
+    ['Steam', ['steam', 'steam_library', 'steam_deals', 'steam_friends', 'steam_ach']],
   ],
   race: [
     ['Motor', ['shift_lights', 'rpm_bar', 'gear', 'rpm', 'speed', 'water', 'oil']],
@@ -526,6 +568,11 @@ const DESC = {
   shortcuts: 'Botones que abren programas, juegos o páginas en la PC.', news: 'Noticias de tus fuentes. Tocar = abrir en la PC.',
   claude_sessions: 'Las sesiones de Claude Code abiertas en la PC: qué está haciendo cada una, aprobar permisos y dejarle un mensaje en cola. Necesita los hooks (General → Claude Code).',
   claude: 'Cuánto te queda de Claude (5 horas y semana).', claude_5h: 'Ventana de 5 horas de Claude.', claude_week: 'Límite semanal de Claude.',
+  steam: 'El juego que estás jugando (con tiempo y botón para cerrarlo), descargas en curso, jugados hace poco y botones de Steam.',
+  steam_library: 'Tus juegos instalados con su imagen: tocá uno para abrirlo en la PC.',
+  steam_deals: 'Ofertas destacadas de la tienda, juegos gratis por tiempo limitado y tu lista de deseados en oferta.',
+  steam_friends: 'Amigos conectados y a qué juegan (necesita la clave de la API).',
+  steam_ach: 'Logros de tus juegos recientes: porcentaje y los últimos desbloqueados (necesita la clave de la API).',
   discord_voice: 'La llamada (quién está y quién habla), micrófono, auriculares, colgar y compartir pantalla.',
   discord_chat: 'Servidores y canales (tocá uno de voz para entrar) y el chat de texto.',
   discord_call: 'Barra chica con la llamada y los botones.',
@@ -535,7 +582,7 @@ const DESC = {
   skin: 'Tu jugador en vivo (o la skin en 3D): se gira arrastrando.', light: 'Si pueden aparecer monstruos donde estás parado.',
 };
 // Se configuran en otra sección.
-const CONFIG = { claude_sessions: 'general', shortcuts: 'accesos', news: 'noticias', discord_call: 'discord', discord_voice: 'discord', discord_chat: 'discord' };
+const CONFIG = { steam: 'steam', steam_library: 'steam', steam_deals: 'steam', steam_friends: 'steam', steam_ach: 'steam', claude_sessions: 'general', shortcuts: 'accesos', news: 'noticias', discord_call: 'discord', discord_voice: 'discord', discord_chat: 'discord' };
 
 let layouts = null, defaults = null, screen = 'desktop', selIdx = -1, previewMode = false;
 const kindOf = (pid) => pid in GAME ? pid : 'general';
@@ -612,6 +659,15 @@ const MOCK = {
     claude: () => `<div class="r f1" style="gap:6cqw">${['5 HORAS', 'SEMANA'].map((k, i) =>
       `<div class="c f1" style="height:100%;align-items:center">${T(k)}${ring(i ? 0.58 : 0.77, (i ? 58 : 77) + '%', 'disponible', C.good)}</div>`).join('')}</div>`,
     claude_5h: () => T('Claude · 5 horas') + ring(0.77, '77%', 'se reinicia 18:00', C.good),
+    steam: () => `<div class="r" style="gap:2cqw;padding:1.5cqh 2cqw;border-radius:8px;background:rgba(127,127,127,.12)"><span class="img" style="height:12cqh;aspect-ratio:2.14;border-radius:6px"></span><div class="c f1"><span class="mid" style="font-size:min(6cqh,4cqw)">Jugando · Juego 1</span>${sm('1 h 12 min', 'font-size:min(4.5cqh,3cqw)')}</div><span class="sm" style="background:${C.bad};color:#fff;padding:.5cqh 2cqw;border-radius:99px;font-size:min(4.5cqh,3cqw)">Cerrar</span></div>
+      ${sm('DESCARGANDO', 'font-size:min(4cqh,2.8cqw)')}<div class="r" style="gap:2cqw">${sm('Juego 2', 'font-size:min(4.5cqh,3cqw)')}<div class="f1">${bar(0.62)}</div>${sm('62 %', 'font-size:min(4.5cqh,3cqw)')}</div>
+      ${sm('JUGADOS HACE POCO', 'font-size:min(4cqh,2.8cqw)')}<div class="lst" style="gap:1.2cqh">${['Juego 3', 'Juego 4', 'Juego 5'].map((n, i) => `<div class="r" style="gap:2cqw"><span class="img" style="height:8cqh;aspect-ratio:2.14;border-radius:4px"></span><span class="sm f1" style="font-size:min(5cqh,3.2cqw);color:${C.text}">${n}</span>${sm(['hace 2 h', 'ayer', 'hace 3 d'][i], 'font-size:min(4cqh,2.8cqw)')}</div>`).join('')}</div>`,
+    steam_library: (w) => { const cols = Math.max(2, Math.round(w.cw / 2)), rows = Math.max(1, Math.round(w.ch / 1.5));
+      return `<div class="tiles" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${Array.from({ length: cols * rows }, (_, i) => `<i style="background:hsl(${(i * 47) % 360} 35% 32%)">${i + 1}</i>`).join('')}</div>`; },
+    steam_deals: () => `<div class="r" style="gap:2cqw">${['Ofertas', 'Gratis', 'Deseados'].map((t, i) => `<span class="f1" style="text-align:center;border-radius:99px;padding:1cqh;font-size:min(4.5cqh,3.2cqw);background:${i ? 'transparent' : C.acc};color:${i ? C.dim : '#fff'}">${t}</span>`).join('')}</div>
+      <div class="lst" style="gap:1.5cqh">${[['Juego 1', 75, 'US$ 4.99'], ['Juego 2', 50, 'US$ 9.99'], ['Juego 3', 33, 'US$ 13.39']].map(([n, d, p]) => `<div class="r" style="gap:2cqw"><span class="img" style="height:9cqh;aspect-ratio:2.14;border-radius:4px"></span><span class="sm f1" style="font-size:min(5cqh,3.2cqw);color:${C.text}">${n}</span><span class="sm" style="background:${C.good};color:#fff;padding:.3cqh 1.5cqw;border-radius:4px;font-size:min(4.5cqh,3cqw)">-${d}%</span>${sm(p, 'font-size:min(4.5cqh,3cqw)')}</div>`).join('')}</div>`,
+    steam_friends: () => `<div class="lst" style="gap:2cqh">${[['Amigo 1', 'Juego 1', C.good], ['Amigo 2', 'Conectado', C.acc], ['Amigo 3', 'Ausente', C.warn], ['Amigo 4', 'Desconectado', C.dim]].map(([n, s, c], i) => `<div class="r" style="gap:2cqw"><span class="av" style="background:${AV[i % AV.length]};width:9cqh;height:9cqh;border-radius:6px"></span><div class="c f1"><span class="sm" style="font-size:min(6cqh,5cqw);color:${C.text}">${n}</span>${sm(s, `color:${c};font-size:min(5cqh,4cqw)`)}</div></div>`).join('')}</div>`,
+    steam_ach: () => `<div class="lst" style="gap:2.5cqh">${[['Juego 1', 0.64], ['Juego 2', 0.31]].map(([n, f]) => `<div class="c" style="gap:1cqh"><div class="r">${sm(n, `color:${C.text};font-size:min(5.5cqh,3.5cqw)`)}<span class="f1"></span>${sm(Math.round(f * 100) + ' %', 'font-size:min(5cqh,3.2cqw)')}</div>${bar(f, C.good)}<div class="r" style="gap:1.5cqw">${[0, 1, 2, 3].map((k) => `<span class="av" style="background:hsl(${k * 70 + 30} 50% 45%);width:9cqh;height:9cqh;border-radius:4px"></span>`).join('')}</div></div>`).join('')}</div>`,
     claude_sessions: () => `<div class="lst" style="gap:2.5cqh">${[['Sesión 1', 'Trabajando', C.acc, 'Edit · index.html'], ['Sesión 2', 'Pide permiso', C.warn, 'Bash · npm test'], ['Sesión 3', 'Esperando tu mensaje', C.dim, 'Listo, ya quedó…']]
       .map(([n, st, c, d]) => `<div class="r" style="gap:2cqw;padding:1.5cqh 2cqw;border-radius:8px;background:rgba(127,127,127,.10)"><span class="av" style="background:${c};width:4cqh;height:4cqh"></span><div class="c f1"><span class="mid" style="font-size:min(7cqh,4.5cqw)">${n}</span>${sm(d, 'font-size:min(5cqh,3.2cqw)')}</div>${sm(st, `color:${c};font-size:min(5.5cqh,3.5cqw)`)}</div>`).join('')}
       <div class="r" style="gap:2cqw;padding:1.5cqh 2cqw;border-radius:8px;border:1px solid ${C.warn}">${sm('Bash · npm test', 'flex:1;font-size:min(5.5cqh,3.5cqw)')}<span class="sm" style="background:${C.good};color:#fff;padding:.5cqh 2cqw;border-radius:99px;font-size:min(5.5cqh,3.5cqw)">Permitir</span><span class="sm" style="background:${C.bad};color:#fff;padding:.5cqh 2cqw;border-radius:99px;font-size:min(5.5cqh,3.5cqw)">Denegar</span></div></div>`,
@@ -1113,6 +1169,7 @@ function refreshDemos() {
   if (!$('v-accesos').hidden) renderDemo('demoShortcuts', 'shortcuts');
   if (!$('v-noticias').hidden) renderDemo('demoNews', 'news');
   if (!$('v-discord').hidden) { renderDemo('demoDiscordVoice', 'discord_voice'); renderDemo('demoDiscordChat', 'discord_chat'); }
+  if (!$('v-steam').hidden) for (const [b, w] of [['demoSteam', 'steam'], ['demoSteamLib', 'steam_library'], ['demoSteamDeals', 'steam_deals'], ['demoSteamFriends', 'steam_friends'], ['demoSteamAch', 'steam_ach']]) renderDemo(b, w);
   if (!$('v-diseno').hidden) renderThemePreview();
 }
 
@@ -1457,6 +1514,32 @@ $('autostart').onchange = async () => {
   const r = await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ autostart: want }) });
   if (!r.ok) alert('No se pudo cambiar: ' + await r.text());
   loadSettings();
+};
+
+// ---------- Steam ----------
+async function loadSteam() {
+  const s = await fetch('/api/steam').then((r) => r.json()).catch(() => null);
+  if (!s) return;
+  $('stKey').placeholder = s.has_key ? 'Guardada (pegá otra para cambiarla)' : '32 caracteres';
+  $('stPill').textContent = s.has_key ? 'Con clave' : 'Sin clave';
+  $('stPill').className = 'pill' + (s.has_key ? ' on' : '');
+  $('stStatus').textContent = s.user
+    ? `Cuenta de esta PC: ${s.user}. ` + (s.has_key ? 'Amigos y logros activados.' : 'Biblioteca, descargas, recientes y ofertas andan sin clave.')
+    : 'No encuentro una cuenta de Steam en esta PC (¿Steam instalado y con sesión iniciada?).';
+}
+$('stSave').onclick = async () => {
+  const k = $('stKey').value.trim();
+  if (!k) return;
+  const r = await fetch('/api/steam', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ api_key: k }) });
+  if (!r.ok) return alert(await r.text());
+  $('stKey').value = '';
+  toast('Clave guardada');
+  loadSteam();
+};
+$('stDel').onclick = async () => {
+  if (!confirm('¿Borrar la clave de la API de Steam? Amigos y logros dejan de andar.')) return;
+  await fetch('/api/steam', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ api_key: null }) });
+  loadSteam();
 };
 
 // ---------- Discord ----------

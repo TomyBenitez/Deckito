@@ -32,6 +32,10 @@ internal fun widgetNeeds(ids: Collection<String>): Set<String> = buildSet {
         "claude", "claude_5h", "claude_week" -> add("claude")
         "discord_call", "discord_voice", "discord_chat" -> add("discord")
         "batteries" -> add("batteries")
+        "steam", "steam_library" -> add("steam")
+        "steam_deals" -> add("steam_deals")
+        "steam_friends" -> add("steam_friends")
+        "steam_ach" -> add("steam_ach")
     }
 }
 
@@ -57,6 +61,11 @@ internal fun PcWidget(id: String, state: AppState, hide: Set<String> = emptySet(
         "processes" -> return Tile(null) { ProcessList(state.procs, state.procKilled) }
         "claude" -> return Tile(null) { ClaudeUsageView(state.claude) }
         "claude_sessions" -> return Tile(null) { ClaudeSessions(state.claudeLive) }
+        "steam" -> return Tile("STEAM") { SteamMain(state.steam.local) }
+        "steam_library" -> return Tile("BIBLIOTECA") { SteamLibrary(state.steam.local) }
+        "steam_deals" -> return Tile(null) { SteamDealsView(state.steam.deals) }
+        "steam_friends" -> return Tile("AMIGOS") { SteamFriends(state.steam.friends) }
+        "steam_ach" -> return Tile("LOGROS") { SteamAchievements(state.steam.ach) }
         "claude_5h" -> return Tile("CLAUDE · 5 HORAS") { ClaudeWindowView(state.claude?.fiveHour, state.claude, weekly = false) }
         "claude_week" -> return Tile("CLAUDE · SEMANA") { ClaudeWindowView(state.claude?.week, state.claude, weekly = true) }
         "discord_voice" -> return Tile(null) { DiscordVoicePanel(state.discord) }
