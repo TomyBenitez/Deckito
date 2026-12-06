@@ -226,6 +226,7 @@
               <label class="field" style="margin:0"><span>Ancho (columnas)</span><input id="selW" type="number" min="1"></label>
               <label class="field" style="margin:0"><span>Alto (filas)</span><input id="selH" type="number" min="1"></label>
             </div>
+            <div id="selOpts" hidden style="margin:0 0 10px"></div>
             <p class="hint err" id="selErr" hidden style="margin:0 0 8px"></p>
             <div class="two"><button class="btn" id="selCfg" hidden>Configurar</button><button class="btn" id="selDel">Sacar de la pantalla</button></div>
           </div>
@@ -348,7 +349,8 @@
             <p class="hint">El secreto queda solo en esta PC.</p>
           </div>
         </div>
-        <div class="card"><h3>El widget en el celular</h3><div id="demoDiscord"></div></div>
+        <div class="card"><h3>Llamada y compartir pantalla</h3><div id="demoDiscordVoice"></div></div>
+        <div class="card"><h3>Servidores y chat</h3><div id="demoDiscordChat"></div></div>
       </div>
     </section>
 
@@ -438,7 +440,7 @@ function show(v) {
   if (v === 'diseno') renderThemePreview();
   if (v === 'accesos') renderDemo('demoShortcuts', 'shortcuts');
   if (v === 'noticias') renderDemo('demoNews', 'news');
-  if (v === 'discord') renderDemo('demoDiscord', 'discord');
+  if (v === 'discord') { renderDemo('demoDiscordVoice', 'discord_voice'); renderDemo('demoDiscordChat', 'discord_chat'); }
   if (v === 'celular') setTimeout(loadUsb);
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
 }
@@ -457,7 +459,8 @@ const WIDGETS = {
     stats: ['Estadísticas (tira)', 12, 2],
     shortcuts: ['Accesos directos', 12, 6], processes: ['Procesos', 12, 6],
     claude: ['Uso de Claude', 12, 6], claude_5h: ['Claude · 5 horas', 6, 6], claude_week: ['Claude · semana', 6, 6],
-    discord: ['Discord', 12, 6], discord_call: ['Discord · llamada', 6, 2],
+    discord_voice: ['Discord · llamada', 5, 6], discord_chat: ['Discord · servidores y chat', 7, 6],
+    discord_call: ['Discord · barra', 6, 2],
     news: ['Noticias', 6, 6],
     batteries: ['Baterías (inalámbricos)', 4, 4],
   },
@@ -485,7 +488,7 @@ const GROUPS = {
     ['Sistema', ['stats', 'cpu', 'gpu', 'ram', 'vram', 'net', 'processes', 'batteries']],
     ['Inicio', ['home_clock', 'clock', 'weather', 'media']],
     ['Herramientas', ['shortcuts', 'news', 'claude', 'claude_5h', 'claude_week']],
-    ['Discord', ['discord', 'discord_call']],
+    ['Discord', ['discord_voice', 'discord_chat', 'discord_call']],
   ],
   race: [
     ['Motor', ['shift_lights', 'rpm_bar', 'gear', 'rpm', 'speed', 'water', 'oil']],
@@ -507,14 +510,16 @@ const DESC = {
   weather: 'Clima de tu zona (usa la ubicación aproximada del celular).', media: 'Lo que suena en la PC: carátula, controles y volumen.',
   shortcuts: 'Botones que abren programas, juegos o páginas en la PC.', news: 'Noticias de tus fuentes. Tocar = abrir en la PC.',
   claude: 'Cuánto te queda de Claude (5 horas y semana).', claude_5h: 'Ventana de 5 horas de Claude.', claude_week: 'Límite semanal de Claude.',
-  discord: 'Llamada, canales, chats y compartir pantalla.', discord_call: 'Barra chica con la llamada y los botones.',
+  discord_voice: 'La llamada (quién está y quién habla), micrófono, auriculares, colgar y compartir pantalla.',
+  discord_chat: 'Servidores y canales (tocá uno de voz para entrar) y el chat de texto.',
+  discord_call: 'Barra chica con la llamada y los botones.',
   shift_lights: 'Se prenden y parpadean como las del auto en el juego.', relative: 'Auto de adelante y de atrás con los segundos de diferencia.',
   radar: 'Avisa si tenés un auto al costado.', pedals: 'Traza de acelerador y freno (amarillo = ABS).',
   incidents: 'Tus incidentes y el límite de la sesión.', delta: 'Contra tu mejor vuelta.',
   skin: 'Tu jugador en vivo (o la skin en 3D): se gira arrastrando.', light: 'Si pueden aparecer monstruos donde estás parado.',
 };
 // Se configuran en otra sección.
-const CONFIG = { shortcuts: 'accesos', news: 'noticias', discord: 'discord', discord_call: 'discord' };
+const CONFIG = { shortcuts: 'accesos', news: 'noticias', discord_call: 'discord', discord_voice: 'discord', discord_chat: 'discord' };
 
 let layouts = null, defaults = null, screen = 'desktop', selIdx = -1, previewMode = false;
 const kindOf = (pid) => pid in GAME ? pid : 'general';
@@ -574,8 +579,9 @@ const MOCK = {
       <div class="c f1" style="gap:4cqh;justify-content:center"><span class="mid">Nombre del tema</span>${sm('Artista · Spotify')}
       ${bar(0.38)}<div class="r" style="justify-content:center;gap:8cqw;font-size:min(14cqh,7cqw)"><span>⏮</span><span>⏸</span><span>⏭</span></div>
       <div class="r">${sm('🔊')}<div class="f1">${bar(0.7, C.dim)}</div></div></div></div>`,
-    stats: () => `<div class="r f1" style="align-items:stretch;gap:4cqw">${[['CPU', Math.round(S.cpu) + '%', C.acc], ['GPU', Math.round(S.gpu) + '%', C.good],
-      ['RAM', Math.round(S.ramUsed / S.ramTotal * 100) + '%', C.warn], ['RED', '↓' + S.rx, C.acc]].map(([k, v, c], i) =>
+    stats: (w) => `<div class="r f1" style="align-items:stretch;gap:4cqw">${[['cpu', 'CPU', Math.round(S.cpu) + '%', C.acc], ['gpu', 'GPU', Math.round(S.gpu) + '%', C.good],
+      ['ram', 'RAM', Math.round(S.ramUsed / S.ramTotal * 100) + '%', C.warn], ['net', 'RED', '↓' + S.rx, C.acc]]
+      .filter(([id]) => statShown(w, id)).map(([, k, v, c], i) =>
       `<div class="c f1" style="gap:2cqh">${sm(k)}<span class="mid">${v}</span>${spark(WAVE.map((x, j) => x + ((j * (i + 2)) % 5)), c)}</div>`).join('')}</div>`,
     shortcuts: (w) => {
       const list = shortcuts.length ? shortcuts : [{ name: 'Terminal', color: '#334155' }, { name: 'Chrome', color: '#4285f4' }, { name: 'Spotify', color: '#1db954' }];
@@ -591,9 +597,13 @@ const MOCK = {
       `<div class="c f1" style="height:100%;align-items:center">${T(k)}${ring(i ? 0.58 : 0.77, (i ? 58 : 77) + '%', 'disponible', C.good)}</div>`).join('')}</div>`,
     claude_5h: () => T('Claude · 5 horas') + ring(0.77, '77%', 'se reinicia 18:00', C.good),
     claude_week: () => T('Claude · semana') + ring(0.58, '58%', 'se reinicia el lunes', C.good),
-    discord: () => `<div class="r">${av('#5865f2')}<div class="c f1"><span class="mid" style="font-size:min(9cqh,6cqw)">General</span>${sm('Mi servidor · 3 en la llamada', 'font-size:min(6cqh,4cqw)')}</div></div>
+    discord_voice: () => `<div class="r">${av('#5865f2')}<div class="c f1"><span class="mid" style="font-size:min(9cqh,6cqw)">General</span>${sm('Mi servidor · 3 en la llamada', 'font-size:min(6cqh,4cqw)')}</div></div>
       <div class="lst" style="gap:2cqh">${['Tomás', 'Juan', 'Sofi'].map((n, i) => `<div class="r"><span class="av" style="background:${AV[i]};width:9cqh;height:9cqh"></span><span class="sm" style="font-size:min(7cqh,4.5cqw);color:${i === 1 ? C.good : C.text}">${n}${i === 1 ? ' · hablando' : ''}</span></div>`).join('')}</div>
       <div class="r" style="justify-content:space-around;font-size:min(11cqh,6cqw)"><span>🎤</span><span>🎧</span><span>🖥️</span><span style="color:${C.bad}">📞</span></div>`,
+    discord_chat: () => `<div class="r" style="gap:2cqw">${['Servidores', 'Chat'].map((t, i) => `<span class="f1" style="text-align:center;border-radius:99px;padding:1.5cqh;font-size:min(6cqh,4cqw);background:${i ? 'transparent' : '#5865f2'};color:${i ? C.dim : '#fff'}">${t}</span>`).join('')}</div>
+      <div class="r" style="gap:2cqw">${['#5865f2', '#eb459e', '#57f287', '#fee75c'].map((c) => `<span class="av" style="background:${c};width:11cqh;height:11cqh;border-radius:30%"></span>`).join('')}</div>
+      ${sm('CANALES DE VOZ', 'font-size:min(5cqh,3.5cqw)')}
+      <div class="lst" style="gap:1.5cqh">${['🔊 General', '🔊 Juegos', '# general', '# memes'].map((n, i) => `<span class="sm" style="font-size:min(6.5cqh,4.5cqw);padding:1cqh 2cqw;border-radius:8px;background:${i ? 'rgba(127,127,127,.12)' : '#5865f238'};color:${C.text}">${n}</span>`).join('')}</div>`,
     discord_call: () => `<div class="r f1">${AV.slice(0, 3).map(av).join('')}<span class="sm f1">General · 3</span>
       <span style="font-size:min(40cqh,6cqw)">🎤 🎧 📞</span></div>`,
     news: (w) => {
@@ -892,6 +902,24 @@ function renderPalette() {
   }
 }
 
+// Partes de la tira de estadísticas (`hide` en el widget; la app hace lo mismo). Si se ocultan todas, se ven todas.
+const STAT_PARTS = [['cpu', 'CPU'], ['gpu', 'GPU'], ['ram', 'RAM'], ['net', 'Red']];
+const statShown = (w, id) => !(w?.hide ?? []).includes(id) || STAT_PARTS.every(([k]) => w.hide.includes(k));
+function renderSelOpts(w) {
+  const box = $('selOpts');
+  box.hidden = w.w !== 'stats';
+  if (box.hidden) return;
+  const hide = w.hide ?? [];
+  box.innerHTML = '<p style="margin:0 0 6px">Mostrar</p>' + STAT_PARTS.map(([k, name]) =>
+    `<label class="switch" style="margin:0 14px 4px 0;display:inline-flex"><input type="checkbox" data-k="${k}" ${hide.includes(k) ? '' : 'checked'}> <span>${name}</span></label>`).join('');
+  box.querySelectorAll('input').forEach((inp) => (inp.onchange = () => {
+    const off = [...box.querySelectorAll('input')].filter((i) => !i.checked).map((i) => i.dataset.k);
+    if (off.length === STAT_PARTS.length) { inp.checked = true; return; } // al menos una
+    if (off.length) w.hide = off; else delete w.hide;
+    changed();
+  }));
+}
+
 // Widget seleccionado: vista grande, tamaño, sacar.
 function renderSel() {
   const L = cur(), w = L.widgets[selIdx], card_ = $('selCard');
@@ -907,6 +935,7 @@ function renderSel() {
     inp.max = max;
     if (document.activeElement !== inp) inp.value = w[k];
   }
+  renderSelOpts(w);
   const cfg = CONFIG[w.w];
   $('selCfg').hidden = !cfg;
   if (cfg) $('selCfg').onclick = () => show(cfg);
@@ -1056,7 +1085,7 @@ function renderDemo(boxId, wid) {
 function refreshDemos() {
   if (!$('v-accesos').hidden) renderDemo('demoShortcuts', 'shortcuts');
   if (!$('v-noticias').hidden) renderDemo('demoNews', 'news');
-  if (!$('v-discord').hidden) renderDemo('demoDiscord', 'discord');
+  if (!$('v-discord').hidden) { renderDemo('demoDiscordVoice', 'discord_voice'); renderDemo('demoDiscordChat', 'discord_chat'); }
   if (!$('v-diseno').hidden) renderThemePreview();
 }
 

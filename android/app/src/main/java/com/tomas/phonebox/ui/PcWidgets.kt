@@ -30,7 +30,7 @@ internal fun widgetNeeds(ids: Collection<String>): Set<String> = buildSet {
         "media" -> add("media")
         "processes" -> add("procs")
         "claude", "claude_5h", "claude_week" -> add("claude")
-        "discord", "discord_call" -> add("discord")
+        "discord_call", "discord_voice", "discord_chat" -> add("discord")
         "batteries" -> add("batteries")
     }
 }
@@ -46,7 +46,7 @@ private fun rate(bytesPerSec: Long): String = when {
 }
 
 @Composable
-internal fun PcWidget(id: String, state: AppState) {
+internal fun PcWidget(id: String, state: AppState, hide: Set<String> = emptySet()) {
     // Los que no usan las estadísticas de la PC.
     when (id) {
         "home_clock" -> return Tile(null) { HomeClock(state) }
@@ -58,7 +58,8 @@ internal fun PcWidget(id: String, state: AppState) {
         "claude" -> return Tile(null) { ClaudeUsageView(state.claude) }
         "claude_5h" -> return Tile("CLAUDE · 5 HORAS") { ClaudeWindowView(state.claude?.fiveHour, state.claude, weekly = false) }
         "claude_week" -> return Tile("CLAUDE · SEMANA") { ClaudeWindowView(state.claude?.week, state.claude, weekly = true) }
-        "discord" -> return Tile(null) { DiscordPanel(state.discord) }
+        "discord_voice" -> return Tile(null) { DiscordVoicePanel(state.discord) }
+        "discord_chat" -> return Tile(null) { DiscordChatPanel(state.discord) }
         "discord_call" -> return Tile(null) { DiscordCallBar(state.discord) }
         "news" -> return Tile(null) { NewsPanel(state.newsFeeds) }
         "batteries" -> return Tile("BATERÍAS") { BatteryList(state.batteries) }
@@ -66,7 +67,7 @@ internal fun PcWidget(id: String, state: AppState) {
     val pc = state.pc ?: return Tile(null) { AutoText("Esperando datos de la PC…", Modifier.fillMaxSize(0.8f), TextDim, FontWeight.Normal, mono = false) }
     val history = state.pcHistory
     when (id) {
-        "stats" -> Tile(null) { HomeStats(pc, history, ::gb, ::rate) }
+        "stats" -> Tile(null) { HomeStats(pc, history, ::gb, ::rate, hide) }
         "cpu" -> Tile("CPU") {
             val f = pc.cpu / 100f
             RingGauge(f, "${pc.cpu.toInt()}%", temp(pc.cpuTemp), loadColor(f))

@@ -14,7 +14,7 @@
 //! Discord reconozca (juegos). Los comandos de compartir no están documentados.
 //!
 //! Consumo: la conexión se abre recién cuando un celular mira una pantalla con Discord
-//! ({"t":"watch","what":["discord"]}) y se cierra 60 s después de que deja de mirar. Todo en una
+//! ({"t":"watch","what":["discord"]}) y se cierra 5 min después de que deja de mirar. Todo en una
 //! tarea de tokio (la tubería es asíncrona); los textos de los chats solo quedan en memoria.
 
 use std::collections::{HashMap, HashSet};
@@ -32,7 +32,7 @@ const REDIRECT: &str = "http://127.0.0.1";
 const SCOPES: &[&str] =
     &["rpc", "rpc.voice.read", "rpc.voice.write", "rpc.screenshare.read", "rpc.screenshare.write", "messages.read"];
 /// Sin nadie mirando, la conexión se cierra después de esto.
-const LINGER: Duration = Duration::from_secs(60);
+const LINGER: Duration = Duration::from_secs(300);
 const CHAT_MAX: usize = 40;
 const FRAME_MAX: usize = 8 * 1024 * 1024;
 /// Cuánto se espera a que Discord empiece a compartir una app antes de suponer que abrió su selector.
@@ -379,6 +379,9 @@ async fn run(tx: broadcast::Sender<String>, shared: Arc<Mutex<Shared>>, mut cmds
     // Después de un "no" (o de no contestar) en Discord no se vuelve a preguntar solo: hasta que se
     // toque "Reintentar" o cambie la configuración.
     let mut may_prompt = true;
+    // Se cortó porque nadie miraba (no por un error): el celular sigue mostrando lo último y al volver
+    // se reconecta sin pasar por "Conectando…" (el primer estado que se manda ya es el completo).
+    let mut quiet = false;
     loop {
         // Esperar a que alguien mire.
         while !watched(&shared) {
@@ -404,12 +407,20 @@ async fn run(tx: broadcast::Sender<String>, shared: Arc<Mutex<Shared>>, mut cmds
             wait_or_cmd(&mut cmds, &mut may_prompt, Duration::from_secs(5)).await;
             continue;
         };
-        st.set("connecting", "Conectando con Discord…");
-        st.publish(&tx, &shared);
+        if !quiet {
+            st.set("connecting", "Conectando con Discord…");
+            st.publish(&tx, &shared);
+        }
+        quiet = false;
         let res = session(pipe, &cfg, &mut st, &tx, &shared, &mut cmds, &mut may_prompt).await;
+        let was_ready = st.status == "ready";
         // Lo de los chats no sobrevive a la conexión.
         st = keep(&mut st);
         match res {
+            Ok(()) if was_ready && !watched(&shared) => {
+                quiet = true;
+                continue;
+            }
             Ok(()) => st.set("idle", ""),
             Err(e) => {
                 println!("Discord: {e}");

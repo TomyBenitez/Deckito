@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "aspect": 2.22,
   "pages": [
     {"id": "desktop",   "name": "Inicio"},
@@ -39,7 +39,8 @@
     "discord": {
       "cols": 12, "rows": 6,
       "widgets": [
-        {"w": "discord", "x": 0, "y": 0, "cw": 12, "ch": 6}
+        {"w": "discord_voice", "x": 0, "y": 0, "cw": 5, "ch": 6},
+        {"w": "discord_chat",  "x": 5, "y": 0, "cw": 7, "ch": 6}
       ]
     },
     "desktop": {

@@ -73,15 +73,39 @@ private fun dcCmd(send: (String) -> Unit, cmd: String, vararg extra: Pair<String
 
 // ---------- pantalla completa ----------
 
-private enum class DcTab(val label: String) { SERVERS("Servidores"), CHAT("Chat"), SCREEN("Pantalla") }
+private enum class DcTab(val label: String) { SERVERS("Servidores"), CHAT("Chat") }
 
-/**
- * Discord entero: a la izquierda la llamada (quién está, quién habla) con los botones de micrófono,
- * auriculares, compartir y colgar; a la derecha servidores y canales, el chat (solo lectura) y
- * compartir pantalla. Lo hace la app de Discord de la PC (ver discord.rs en el agente).
- */
+/** Llamada (quién está, quién habla) con micrófono, auriculares, colgar y compartir pantalla (se elige acá mismo). */
 @Composable
-internal fun DiscordPanel(d: DiscordData) {
+internal fun DiscordVoicePanel(d: DiscordData) {
+    val st = d.state
+    if (st == null || st.status != "ready") {
+        DiscordStatus(st)
+        return
+    }
+    var screen by rememberSaveable { mutableStateOf(false) }
+    // Empezó a compartir (o se cortó la llamada): de vuelta a la llamada.
+    LaunchedEffect(st.sharing, st.voice == null) { if (st.sharing == true || st.voice == null) screen = false }
+    Box(Modifier.fillMaxSize()) {
+        if (screen) {
+            Column(Modifier.fillMaxSize().padding(vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Compartir pantalla", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Pill("Volver", Blurple) { screen = false }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) { ScreenTab(d) }
+            }
+        } else {
+            CallColumn(st, Modifier.fillMaxSize().padding(vertical = 4.dp)) { screen = true }
+        }
+        ErrorBanner(d.error)
+    }
+}
+
+/** Servidores y canales (voz = entrar, texto = leer) y el chat (solo lectura). */
+@Composable
+internal fun DiscordChatPanel(d: DiscordData) {
     val st = d.state
     if (st == null || st.status != "ready") {
         DiscordStatus(st)
@@ -89,21 +113,13 @@ internal fun DiscordPanel(d: DiscordData) {
     }
     val send = LocalSend.current
     var tab by rememberSaveable { mutableStateOf(DcTab.SERVERS) }
-    // El chat se deja de seguir al salir de la pantalla.
     DisposableEffect(Unit) { onDispose { dcCmd(send, "chat_close") } }
     Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CallColumn(st, Modifier.weight(0.4f).fillMaxHeight()) { tab = DcTab.SCREEN }
-            Column(Modifier.weight(0.6f).fillMaxHeight()) {
-                Tabs(tab) { tab = it }
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (tab) {
-                        DcTab.SERVERS -> ServersTab(d) { tab = DcTab.CHAT }
-                        DcTab.CHAT -> ChatTab(d)
-                        DcTab.SCREEN -> ScreenTab(d)
-                    }
-                }
+        Column(Modifier.fillMaxSize().padding(vertical = 4.dp)) {
+            Tabs(tab) { tab = it }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (tab == DcTab.CHAT) ChatTab(d) else ServersTab(d) { tab = DcTab.CHAT }
             }
         }
         ErrorBanner(d.error)
@@ -169,7 +185,7 @@ private fun CallColumn(st: DiscordState, modifier: Modifier, openScreen: () -> U
         Spacer(Modifier.height(8.dp))
         if (voice == null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("No estás en ningún canal de voz.\nElegí uno en Servidores.", color = TextDim, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Text("No estás en ningún canal de voz.\nElegí uno en el widget de servidores.", color = TextDim, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
