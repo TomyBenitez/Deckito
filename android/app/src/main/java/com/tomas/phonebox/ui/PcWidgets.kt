@@ -62,7 +62,7 @@ internal fun PcWidget(id: String, state: AppState, hide: Set<String> = emptySet(
         "discord_chat" -> return Tile(null) { DiscordChatPanel(state.discord) }
         "discord_call" -> return Tile(null) { DiscordCallBar(state.discord) }
         "news" -> return Tile(null) { NewsPanel(state.newsFeeds) }
-        "batteries" -> return Tile("BATERÍAS") { BatteryList(state.batteries) }
+        "batteries" -> return Tile("BATERÍAS", action = { BatteryRefresh(state.batteries) }) { BatteryList(state.batteries) }
     }
     val pc = state.pc ?: return Tile(null) { AutoText("Esperando datos de la PC…", Modifier.fillMaxSize(0.8f), TextDim, FontWeight.Normal, mono = false) }
     val history = state.pcHistory

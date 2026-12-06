@@ -796,6 +796,8 @@ fn from_phone(state: &AppState, text: &str) {
             println!("Abrir: {url}");
             shortcuts::shell_open(url.to_string());
         }
+    } else if t == "batteries_refresh" {
+        battery::refresh();
     } else if t == "theme_set" {
         // Tema elegido en el celular: se guarda y se manda a los demás (y al panel).
         if let Some(th) = theme::normalize(&v) {

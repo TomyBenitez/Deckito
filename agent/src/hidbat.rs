@@ -295,8 +295,11 @@ fn family(d: &Dev) -> Option<(Family, &'static str)> {
     }
 }
 
+/// Con `forced` (botón ↻) se pregunta aunque haya sido hace poco, pero no más de una vez cada 3 s.
+const MIN_FORCED: Duration = Duration::from_secs(3);
+
 /// Todos los dispositivos conocidos. Bloquea hasta unos segundos.
-pub fn scan() -> Vec<Reading> {
+pub fn scan(forced: bool) -> Vec<Reading> {
     let devices = imp::list();
     let mut guard = CACHE.lock().unwrap();
     let c = guard.get_or_insert_with(Cache::default);
@@ -308,7 +311,7 @@ pub fn scan() -> Vec<Reading> {
             continue;
         }
         present.push(ckey.clone());
-        let every = if fam == Family::GameSir { MIN_EVERY_GAMEPAD } else { MIN_EVERY };
+        let every = if forced { MIN_FORCED } else if fam == Family::GameSir { MIN_EVERY_GAMEPAD } else { MIN_EVERY };
         if c.asked.get(&ckey).is_some_and(|t| t.elapsed() < every) {
             continue;
         }
@@ -790,7 +793,7 @@ mod tests {
         for d in imp::list().iter().filter(|d| d.vid == GAMESIR) {
             println!("{:04x}:{:04x} página {:04X} uso {:04X} in {} out {} «{}» → {:?}", d.vid, d.pid, d.page, d.usage, d.in_len, d.out_len, d.product, family(d));
         }
-        for r in scan() {
+        for r in scan(true) {
             println!("{} [{}]: {:?} cargando={}", r.name, r.kind, r.level, r.charging);
         }
     }
@@ -831,7 +834,7 @@ mod tests {
     #[test]
     #[ignore]
     fn hid_real() {
-        for r in scan() {
+        for r in scan(true) {
             println!("{r:?}");
         }
     }

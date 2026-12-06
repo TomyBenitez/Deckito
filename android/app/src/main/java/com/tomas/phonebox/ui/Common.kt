@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -109,14 +110,25 @@ internal fun AutoText(
 
 /** Tarjeta de un widget: título chico arriba y el contenido ocupando el resto. */
 @Composable
-internal fun Tile(title: String?, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun Tile(
+    title: String?, modifier: Modifier = Modifier,
+    /** Botón chico a la derecha del título (p. ej. ↻). */
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
     CardSurface(modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            if (title != null) {
+            if (title != null && action != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(titleText(title), color = TextDim, fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium,
+                        letterSpacing = titleSpacing, modifier = Modifier.weight(1f))
+                    action()
+                }
+            } else if (title != null) {
                 Text(titleText(title), color = TextDim, fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.Medium, letterSpacing = titleSpacing)
             }
             Box(
